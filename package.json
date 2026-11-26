@@ -9,6 +9,11 @@
   },
   "scripts": {
     "sync:ds": "node scripts/sync-ds.mjs",
-    "check:ds": "node scripts/sync-ds.mjs --check"
+    "check:ds": "node scripts/sync-ds.mjs --check",
+    "build:icons": "node scripts/build-icons.mjs",
+    "check:icons": "node scripts/build-icons.mjs --check"
+  },
+  "devDependencies": {
+    "@phosphor-icons/core": "2.1.1"
   }
 }
