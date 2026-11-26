@@ -8,11 +8,14 @@
     "styleguide": "v5.18.2",
     "extension": "v5.18.1",
     "api": "v5.18.0",
-    "serverImage": "passbolt/passbolt:5.18.0-1-ce"
+    "serverImage": "passbolt/passbolt:5.18.0-1-ce@sha256:b853bf94c70bfb9a35b25de79ef7ba91c42b4fcee04693e47b690d66f6012e2f"
   },
   "paths": {
     "styleguide": "../anima-vault-src/passbolt_styleguide",
     "extension": "../anima-vault-src/passbolt_browser_extension",
     "api": "../anima-vault-src/passbolt_api"
+  },
+  "image": {
+    "name": "ghcr.io/anima-solutions/anima-vault"
   }
 }

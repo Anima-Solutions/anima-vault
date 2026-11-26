@@ -21,29 +21,14 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadBrand } from "./lib/brand.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CHECK = process.argv.includes("--check");
 const config = JSON.parse(readFileSync(join(ROOT, "anima.config.json"), "utf8"));
-const rules = JSON.parse(readFileSync(join(ROOT, "brand/strings.json"), "utf8"));
+const { rules, brand } = loadBrand(join(ROOT, "brand/strings.json"));
 const STYLEGUIDE = resolve(ROOT, process.env.ANIMA_STYLEGUIDE_DIR ?? config.paths.styleguide);
 const EXTENSION = resolve(ROOT, process.env.ANIMA_EXTENSION_DIR ?? config.paths.extension);
-
-const exact = new Map(
-  Object.entries(rules.exact)
-    .filter(([k]) => !k.startsWith("$"))
-    .map(([k, v]) => [k.toLowerCase(), v]),
-);
-const replacements = rules.replace.map((r) => ({ re: new RegExp(r.pattern, r.flags), with: r.with }));
-
-/** Aplica as regras a um valor de tradução. */
-function brand(value, lang) {
-  const e = exact.get(value.trim().toLowerCase());
-  if (e) {
-    return e[lang] ?? e["*"];
-  }
-  return replacements.reduce((v, r) => v.replace(r.re, r.with), value);
-}
 
 let changedFiles = 0;
 let changedValues = 0;

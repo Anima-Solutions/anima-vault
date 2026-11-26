@@ -218,7 +218,7 @@ def main(tokens_css, woff2, brand_dir, styleguide, server):
     img = f"{web}/img/logo"
     write(f"{img}/logo.svg", lockup_black)
     write(f"{img}/logo_white.svg", lockup_white)
-    png(lockup_black, f"{img}/logo.png", height=36)  # usado no topo dos E-MAILS (fundo branco)
+    png(lockup_black, f"{img}/logo.png", width=320)  # topo dos E-MAILS (fundo claro), exibido com 160px: 2× para telas densas
     png(lockup_black, f"{img}/logo@2x.png", height=72)
     png(lockup_white, f"{img}/logo_white.png", height=36)
     png(normal, f"{img}/icon-48.png", 48)

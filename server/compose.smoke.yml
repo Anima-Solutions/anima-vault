@@ -1,0 +1,36 @@
+# Teste de fumaça LOCAL da imagem (scripts/smoke-server.sh). Descartável: sem volumes persistentes, senhas de teste.
+name: anima-vault-smoke
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "true"
+      MARIADB_DATABASE: passbolt
+      MARIADB_USER: passbolt
+      MARIADB_PASSWORD: smoke-only
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 30
+    mem_limit: 1g
+  app:
+    image: ${ANIMA_VAULT_IMAGE:-ghcr.io/anima-solutions/anima-vault:local}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_FULL_BASE_URL: http://127.0.0.1:18080
+      PASSBOLT_SSL_FORCE: "false"
+      DATASOURCES_DEFAULT_HOST: db
+      DATASOURCES_DEFAULT_USERNAME: passbolt
+      DATASOURCES_DEFAULT_PASSWORD: smoke-only
+      DATASOURCES_DEFAULT_DATABASE: passbolt
+      APP_DEFAULT_LOCALE: pt-BR
+      PASSBOLT_META_TITLE: Ânima Vault
+      EMAIL_DEFAULT_FROM_NAME: Ânima Vault
+      EMAIL_DEFAULT_FROM: vault@example.invalid
+      EMAIL_TRANSPORT_DEFAULT_HOST: 127.0.0.1
+      PASSBOLT_KEY_EMAIL: vault@example.invalid
+    ports:
+      - "127.0.0.1:18080:80"
+    mem_limit: 1g
