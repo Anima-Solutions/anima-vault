@@ -1,0 +1,18 @@
+{
+  "$comment": "Versões fixadas do Ânima Vault. Mude aqui e rode os scripts; nunca edite os arquivos gerados à mão.",
+  "designSystem": {
+    "package": "@anima-solutions/design-system",
+    "version": "2026.11.2"
+  },
+  "upstream": {
+    "styleguide": "v5.18.2",
+    "extension": "v5.18.1",
+    "api": "v5.18.0",
+    "serverImage": "passbolt/passbolt:5.18.0-1-ce"
+  },
+  "paths": {
+    "styleguide": "../anima-vault-src/passbolt_styleguide",
+    "extension": "../anima-vault-src/passbolt_browser_extension",
+    "api": "../anima-vault-src/passbolt_api"
+  }
+}

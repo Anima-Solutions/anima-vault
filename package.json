@@ -1,0 +1,14 @@
+{
+  "name": "anima-vault",
+  "private": true,
+  "description": "Orquestração do Ânima Vault (fork do Passbolt CE): tema, assets, scripts de atualização e imagem do servidor.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "sync:ds": "node scripts/sync-ds.mjs",
+    "check:ds": "node scripts/sync-ds.mjs --check"
+  }
+}

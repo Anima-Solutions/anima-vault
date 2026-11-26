@@ -1,0 +1,33 @@
+{
+  "$comment": "Regras de marca aplicadas aos textos de i18n do upstream por scripts/brand-strings.mjs. Só VALORES são alterados (as chaves do i18next são o texto em inglês e não podem mudar). As regras rodam em ordem; 'exact' substitui o valor inteiro, 'replace' substitui trechos.",
+  "productName": "Ânima Vault",
+  "exact": {
+    "$comment": "Valor inteiro do texto (comparado sem diferenciar maiúsculas/minúsculas) → novo valor, por idioma. '*' vale para todos os idiomas sem entrada própria.",
+    "Upgrade to Passbolt Pro": {
+      "pt-BR": "Recurso indisponível no Ânima Vault",
+      "*": "Not available in Ânima Vault"
+    },
+    "Atualizar para Passbolt Pro": {
+      "*": "Recurso indisponível no Ânima Vault"
+    }
+  },
+  "replace": [
+    {
+      "$comment": "Marca: Passbolt/passbolt como palavra isolada. Não casa com URLs, domínios, nomes de arquivo nem identificadores (passbolt.com, passbolt.php, passbolt-*, passbolt_*, @passbolt, /passbolt).",
+      "pattern": "(?<![\\w./@:-])passbolt(?![\\w@/-])(?!\\.\\w)",
+      "flags": "gi",
+      "with": "Ânima Vault"
+    }
+  ],
+  "extensionStore": {
+    "$comment": "Nome e descrição da extensão (src/all/_locales/<lang>/messages.json). Limites do teste do upstream: nome ≤ 45, descrição ≤ 85 caracteres. Idiomas sem entrada usam 'en'.",
+    "pt": {
+      "appName": "Ânima Vault",
+      "appDescription": "Gerenciador de senhas da Ânima para equipes."
+    },
+    "en": {
+      "appName": "Ânima Vault",
+      "appDescription": "Ânima's password manager for teams."
+    }
+  }
+}
