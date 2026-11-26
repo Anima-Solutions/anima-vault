@@ -26,8 +26,6 @@ services:
       DATASOURCES_DEFAULT_PASSWORD: smoke-only
       DATASOURCES_DEFAULT_DATABASE: passbolt
       APP_DEFAULT_LOCALE: pt-BR
-      PASSBOLT_META_TITLE: Ânima Vault
-      EMAIL_DEFAULT_FROM_NAME: Ânima Vault
       EMAIL_DEFAULT_FROM: vault@example.invalid
       EMAIL_TRANSPORT_DEFAULT_HOST: 127.0.0.1
       PASSBOLT_KEY_EMAIL: vault@example.invalid

@@ -41,6 +41,11 @@ LABEL org.opencontainers.image.title="Ânima Vault" \
       org.opencontainers.image.source="https://github.com/Anima-Solutions/anima-vault" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.version="${ANIMA_VERSION}"
+# Padrões da marca (env do próprio Passbolt; o compose ainda pode sobrescrever).
+# Título da aba: "<PASSBOLT_META_TITLE> | <PASSBOLT_META_DESCRIPTION>".
+ENV PASSBOLT_META_TITLE="Ânima Vault" \
+    PASSBOLT_META_DESCRIPTION="Gerenciador de senhas da Ânima" \
+    EMAIL_DEFAULT_FROM_NAME="Ânima Vault"
 COPY --from=assets /out/webroot/ /usr/share/php/passbolt/webroot/
 COPY --from=assets /out/resources/ /usr/share/php/passbolt/resources/
 COPY --from=assets /out/templates/ /usr/share/php/passbolt/templates/

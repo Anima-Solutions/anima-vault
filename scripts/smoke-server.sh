@@ -22,7 +22,7 @@ health || fail "healthcheck não respondeu OK"
 "${COMPOSE[@]}" exec -T app su -s /bin/bash -c "/usr/share/php/passbolt/bin/cake passbolt install --no-admin --quiet" www-data >/dev/null 2>&1 || true
 
 html="$(curl -fsS "$URL/auth/login")" || fail "/auth/login não respondeu"
-grep -q "<title>Ânima Vault" <<<"$html" || fail "título da página não é Ânima Vault"
+grep -q "<title>Ânima Vault | Gerenciador de senhas da Ânima</title>" <<<"$html" || fail "título da página não é o da marca"
 # O CSS do tema é escolhido em JS (stylesheet.js); todas as pastas de tema têm o CSS Ânima.
 for theme in default midgar; do
   [[ "$(curl -fsS "$URL/css/themes/$theme/api_authentication.min.css")" == *"Inter Variable"* ]] || fail "CSS do tema $theme não é o Ânima"
