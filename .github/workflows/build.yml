@@ -1,0 +1,154 @@
+# [anima] Build do Ânima Vault: testes do upstream, pacotes da extensão e imagem do servidor no GHCR.
+#
+# Monta exatamente o que anima.config.json fixa (tags do upstream, commits dos forks, imagem base por digest),
+# com os mesmos scripts do build local. Publica a imagem só em push na main ou em execução manual.
+#
+# Secrets (Settings → Secrets and variables → Actions):
+#   DS_PACKAGES_TOKEN  token classic só com read:packages, para conferir os tokens do Design System (pacote privado).
+# O push no GHCR usa o GITHUB_TOKEN do próprio workflow (permissão packages: write abaixo). Nenhum token fica no repositório.
+#
+# Saídas: imagem ghcr.io/anima-solutions/anima-vault:<api>-<commit> (imutável) e :<api> (última da versão),
+# e os zips da extensão como artefato do workflow.
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publicar a imagem no GHCR
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CI: "true"
+    steps:
+      - name: Repositório de orquestração
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: anima-vault
+          persist-credentials: false
+
+      - name: Versões fixadas (anima.config.json)
+        id: cfg
+        run: |
+          c=anima-vault/anima.config.json
+          {
+            echo "sg_repo=$(jq -r .forks.styleguide.repo $c)"
+            echo "sg_commit=$(jq -r .forks.styleguide.commit $c)"
+            echo "sg_upstream=$(jq -r .forks.styleguide.upstreamRepo $c)"
+            echo "sg_tag=$(jq -r .upstream.styleguide $c)"
+            echo "ext_repo=$(jq -r .forks.extension.repo $c)"
+            echo "ext_commit=$(jq -r .forks.extension.commit $c)"
+            echo "ext_upstream=$(jq -r .forks.extension.upstreamRepo $c)"
+            echo "ext_tag=$(jq -r .upstream.extension $c)"
+            echo "api_upstream=$(jq -r .forks.api.upstreamRepo $c)"
+            echo "api_tag=$(jq -r .upstream.api $c)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Fork do styleguide
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.cfg.outputs.sg_repo }}
+          ref: ${{ steps.cfg.outputs.sg_commit }}
+          path: anima-vault-src/passbolt_styleguide
+          persist-credentials: false
+
+      - name: Fork da extensão
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.cfg.outputs.ext_repo }}
+          ref: ${{ steps.cfg.outputs.ext_commit }}
+          path: anima-vault-src/passbolt_browser_extension
+          persist-credentials: false
+
+      - name: API do upstream (só scripts/)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.cfg.outputs.api_upstream }}
+          ref: ${{ steps.cfg.outputs.api_tag }}
+          path: anima-vault-src/passbolt_api
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - name: Tags do upstream (para conferir os locales e ler copy-styleguide.js)
+        env:
+          SG_UP: ${{ steps.cfg.outputs.sg_upstream }}
+          SG_TAG: ${{ steps.cfg.outputs.sg_tag }}
+          EXT_UP: ${{ steps.cfg.outputs.ext_upstream }}
+          EXT_TAG: ${{ steps.cfg.outputs.ext_tag }}
+          API_UP: ${{ steps.cfg.outputs.api_upstream }}
+          API_TAG: ${{ steps.cfg.outputs.api_tag }}
+        run: |
+          git -C anima-vault-src/passbolt_styleguide fetch -q --depth=1 --no-tags "https://github.com/$SG_UP.git" tag "$SG_TAG"
+          git -C anima-vault-src/passbolt_browser_extension fetch -q --depth=1 --no-tags "https://github.com/$EXT_UP.git" tag "$EXT_TAG"
+          git -C anima-vault-src/passbolt_api fetch -q --depth=1 --no-tags "https://github.com/$API_UP.git" tag "$API_TAG"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Dependências da orquestração
+        working-directory: anima-vault
+        run: npm ci --no-audit --no-fund --loglevel=error
+
+      - name: Build e testes (styleguide + extensão)
+        working-directory: anima-vault
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.DS_PACKAGES_TOKEN }}
+        run: scripts/build.sh
+
+      - name: Pacotes da extensão
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: anima-vault-extensao
+          path: |
+            anima-vault/dist/anima-vault-*.zip
+            anima-vault/dist/passbolt-styleguide-*.tgz
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Imagem do servidor
+        working-directory: anima-vault
+        run: scripts/build-server.sh
+
+      - name: Teste de fumaça da imagem
+        working-directory: anima-vault
+        run: scripts/smoke-server.sh "$(cat dist/image-tag)"
+
+      - name: Publicar no GHCR
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        working-directory: anima-vault
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API_TAG: ${{ steps.cfg.outputs.api_tag }}
+        run: |
+          tag="$(cat dist/image-tag)"
+          minor="${tag%:*}:${API_TAG#v}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag "$tag" "$minor"
+          docker push -q "$tag"
+          docker push -q "$minor"
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$tag")"
+          docker logout ghcr.io
+          {
+            echo "### Imagem publicada"
+            echo "- \`$tag\`"
+            echo "- \`$minor\`"
+            echo "- digest: \`$digest\`"
+          } >> "$GITHUB_STEP_SUMMARY"

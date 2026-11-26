@@ -2,7 +2,7 @@
 # Monta a imagem do servidor Ânima Vault (server/Dockerfile) e roda os testes rápidos dela. NÃO publica.
 #
 # Pré-requisito: scripts/build.sh já rodou (gera dist/passbolt-styleguide-*.tgz, com os textos da marca).
-# Saída: imagem local <image.name>:<api>-<commit> e <image.name>:local
+# Saída: imagem local <image.name>:<api>-<commit> e <image.name>:local; o nome completo vai para dist/image-tag
 #
 # Uso: scripts/build-server.sh
 set -euo pipefail
@@ -34,7 +34,7 @@ cp "$SG/src/less/anima/ds/tokens.css" "$CTX/tools/"
 cp -r "$ROOT/server/overlay/webroot" "$CTX/overlay/"
 
 # ------------------------------------------------------------------ build
-docker build --memory=4g -f "$ROOT/server/Dockerfile" \
+docker build -f "$ROOT/server/Dockerfile" \
   --build-arg PASSBOLT_IMAGE="$BASE" --build-arg ANIMA_VERSION="${API_TAG#v}-$COMMIT" \
   -t "$TAG" -t "$NAME:local" "$CTX"
 
@@ -62,4 +62,5 @@ if ((\$m[\"Log in to Passbolt\"][\"_context\"][\"\"] ?? \"\") !== \"Fazer login 
 "
 echo "✔ imagem: tema, fonte, favicons, traduções e e-mails conferidos"
 '
+echo "$TAG" > "$ROOT/dist/image-tag"
 echo "✔ $TAG"

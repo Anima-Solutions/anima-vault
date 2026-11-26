@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build completo do Ânima Vault: styleguide (fork) → extensão (fork) → pacotes Chrome e Firefox.
 #
-#   1. Conferências: forks limpos, locales iguais aos da tag do upstream, tokens do DS e ícones em dia.
+#   1. Conferências: forks limpos e nos commits de anima.config.json (forks.*.commit), locales iguais aos da tag do upstream, tokens do DS e ícones em dia.
 #   2. Styleguide: npm ci, lint, testes do upstream e webpack.
 #   3. Extensão: troca node_modules/passbolt-styleguide pelo fork (npm pack), lint e testes do upstream.
 #   4. Marca nos textos (brand-strings.mjs): só agora, depois dos testes.
@@ -14,7 +14,7 @@
 #
 # Uso: scripts/build.sh [--skip-tests] [--allow-dirty]
 #   --skip-tests   pula lint e testes (só para iterar localmente; nunca para um pacote distribuído)
-#   --allow-dirty  aceita forks com mudanças não commitadas
+#   --allow-dirty  aceita forks com mudanças não commitadas ou fora dos commits fixados
 set -euo pipefail
 
 SKIP_TESTS=0
@@ -35,7 +35,9 @@ SG_TAG="$(cfg upstream.styleguide)"
 EXT_TAG="$(cfg upstream.extension)"
 DIST="$ROOT/dist"
 NODE_IMAGE="node:24"
-LIMITS=(--memory=6g --cpus=4)
+# Até 4 CPUs (o runner do GitHub pode ter menos, e o docker recusa --cpus acima do que existe).
+CPUS=$(nproc); (( CPUS > 4 )) && CPUS=4
+LIMITS=(--memory=6g --cpus="$CPUS")
 
 step() { printf '\n\033[1m▸ %s\033[0m\n' "$*"; }
 in_node() { # in_node <dir> <comando>
@@ -64,6 +66,14 @@ for repo in "$SG" "$EXT"; do
     echo "✘ $repo tem mudanças não commitadas (use --allow-dirty para iterar)" >&2; exit 1
   fi
 done
+for fork in styleguide extension; do
+  dir="$SG"; [[ $fork == extension ]] && dir="$EXT"
+  pinned="$(cfg "forks.$fork.commit")"; head="$(git -C "$dir" rev-parse HEAD)"
+  if [[ "$head" != "$pinned" ]]; then
+    msg="$fork está em ${head:0:9}, mas anima.config.json fixa ${pinned:0:9} (atualize forks.$fork.commit)"
+    if [[ $ALLOW_DIRTY -eq 0 ]]; then echo "✘ $msg" >&2; exit 1; else echo "⚠ $msg"; fi
+  fi
+done
 git -C "$SG" diff --quiet "$SG_TAG" -- src/locales \
   || { echo "✘ styleguide: src/locales difere da tag $SG_TAG (a marca nos textos não pode ser commitada)" >&2; exit 1; }
 git -C "$EXT" diff --quiet "$EXT_TAG" -- src/all/locales src/all/_locales \
@@ -71,6 +81,8 @@ git -C "$EXT" diff --quiet "$EXT_TAG" -- src/all/locales src/all/_locales \
 node "$ROOT/scripts/build-icons.mjs" --check
 if [[ -n "${NODE_AUTH_TOKEN:-}" ]]; then
   node "$ROOT/scripts/sync-ds.mjs" --check
+elif [[ -n "${CI:-}" ]]; then
+  echo "✘ NODE_AUTH_TOKEN ausente: no CI a conferência dos tokens do DS é obrigatória (secret DS_PACKAGES_TOKEN)" >&2; exit 1
 else
   echo "⚠ NODE_AUTH_TOKEN ausente: conferência dos tokens do DS pulada (o CI sempre confere)"
 fi

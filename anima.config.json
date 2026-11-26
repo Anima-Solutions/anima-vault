@@ -10,6 +10,22 @@
     "api": "v5.18.0",
     "serverImage": "passbolt/passbolt:5.18.0-1-ce@sha256:b853bf94c70bfb9a35b25de79ef7ba91c42b4fcee04693e47b690d66f6012e2f"
   },
+  "forks": {
+    "$comment": "Commits dos forks que este repositório monta (o CI faz checkout exatamente deles). Mude junto com o fork.",
+    "styleguide": {
+      "repo": "Anima-Solutions/anima-vault-styleguide",
+      "commit": "9cdc0a8dbd421320b3abfb9a35dab7cd00f1869f",
+      "upstreamRepo": "passbolt/passbolt_styleguide"
+    },
+    "extension": {
+      "repo": "Anima-Solutions/anima-vault-extension",
+      "commit": "d564eef49d782a41350df45c67d3bd6a9c7bdf40",
+      "upstreamRepo": "passbolt/passbolt_browser_extension"
+    },
+    "api": {
+      "upstreamRepo": "passbolt/passbolt_api"
+    }
+  },
   "paths": {
     "styleguide": "../anima-vault-src/passbolt_styleguide",
     "extension": "../anima-vault-src/passbolt_browser_extension",
