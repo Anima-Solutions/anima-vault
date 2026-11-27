@@ -5,6 +5,7 @@
 #
 # Secrets (Settings → Secrets and variables → Actions):
 #   DS_PACKAGES_TOKEN  token classic só com read:packages, para conferir os tokens do Design System (pacote privado).
+#                      Quando vencer, o build falha na conferência do DS: gere outro token e atualize o secret.
 # O push no GHCR usa o GITHUB_TOKEN do próprio workflow (permissão packages: write abaixo). Nenhum token fica no repositório.
 #
 # Saídas: imagem ghcr.io/anima-solutions/anima-vault:<api>-<commit> (imutável) e :<api> (última da versão),

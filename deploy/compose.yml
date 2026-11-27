@@ -1,0 +1,57 @@
+# [anima] Ânima Vault em produção (vps_anima01). Copiado para /srv/stacks/anima-vault/compose.yml.
+# Segredos só no .env ao lado (chmod 600), nunca no git. Modelo: .env.example.
+name: ${COMPOSE_PROJECT_NAME}
+
+services:
+  db:
+    image: mariadb:11.4
+    container_name: ${COMPOSE_PROJECT_NAME}-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASS}
+      MARIADB_DATABASE: passbolt
+      MARIADB_USER: passbolt
+      MARIADB_PASSWORD: ${DB_PASS}
+    volumes:
+      - /srv/appdata/${COMPOSE_PROJECT_NAME}/db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks: [internal]
+
+  app:
+    # Sempre por tag imutável + digest (o resumo do workflow "build" mostra os dois).
+    image: ${ANIMA_VAULT_IMAGE}
+    container_name: ${COMPOSE_PROJECT_NAME}-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_FULL_BASE_URL: https://${DOMAIN}
+      APP_DEFAULT_LOCALE: pt-BR
+      DATASOURCES_DEFAULT_HOST: db
+      DATASOURCES_DEFAULT_USERNAME: passbolt
+      DATASOURCES_DEFAULT_PASSWORD: ${DB_PASS}
+      DATASOURCES_DEFAULT_DATABASE: passbolt
+      PASSBOLT_SSL_FORCE: "false"            # o HTTPS termina no Nginx Proxy Manager
+      PASSBOLT_SECURITY_PROXIES_ACTIVE: "true"
+      EMAIL_DEFAULT_FROM: ${MAIL_FROM}
+      EMAIL_TRANSPORT_DEFAULT_HOST: smtp.resend.com
+      EMAIL_TRANSPORT_DEFAULT_PORT: 587
+      EMAIL_TRANSPORT_DEFAULT_USERNAME: resend
+      EMAIL_TRANSPORT_DEFAULT_PASSWORD: ${RESEND_API_KEY}
+      EMAIL_TRANSPORT_DEFAULT_TLS: "true"
+      # PASSBOLT_META_TITLE, PASSBOLT_META_DESCRIPTION e EMAIL_DEFAULT_FROM_NAME já vêm na imagem.
+    volumes:
+      - /srv/appdata/${COMPOSE_PROJECT_NAME}/gpg:/etc/passbolt/gpg
+      - /srv/appdata/${COMPOSE_PROJECT_NAME}/jwt:/etc/passbolt/jwt
+    networks: [internal, proxy]
+
+networks:
+  internal:
+  proxy:
+    external: true
+    name: anima_proxymanager_shared_network

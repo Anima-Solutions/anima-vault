@@ -19,7 +19,7 @@
     },
     "extension": {
       "repo": "Anima-Solutions/anima-vault-extension",
-      "commit": "d564eef49d782a41350df45c67d3bd6a9c7bdf40",
+      "commit": "232d1985a4a75e9231df28fb2d1202c66775e03f",
       "upstreamRepo": "passbolt/passbolt_browser_extension"
     },
     "api": {
