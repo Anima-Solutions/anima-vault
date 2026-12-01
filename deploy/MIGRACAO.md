@@ -68,3 +68,11 @@ Depois que todos migrarem: redirecionar `passbolt.impulsebpo.com` → `vault.ani
 
 ## Volta atrás
 Até a Fase 4, o servidor antigo continua intacto: `ssh vps_anima02 'docker start passbolt'`. O que for criado no Ânima Vault depois do corte não volta para ele.
+
+## A cada versão: código-fonte (AGPL-3.0 §13)
+O Ânima Vault é uma versão modificada de um programa AGPL usado pela rede, então todo usuário precisa conseguir baixar o código-fonte completo. O link **"Código-fonte (AGPL)"** do rodapé aponta para uma pasta do Google Drive **restrita ao domínio da Ânima** (leitura).
+1. No workflow `build` que gerou a imagem do deploy, baixe o artefato `anima-vault-codigo-fonte` (zip de `scripts/source-bundle.sh`, com o `anima-vault` e os dois forks nos commits do build).
+2. Envie o zip para a pasta, **sem apagar os anteriores**: quem usa uma versão antiga ainda tem direito ao código dela.
+3. Faça isso **antes** de trocar a imagem em produção.
+
+Distribuição da extensão: como o código só fica disponível para a Ânima, a extensão deve ser publicada como item **privado da organização** (restrito ao domínio do Workspace) na Chrome Web Store. Um item **não listado** pode ser baixado por qualquer pessoa com o link, e aí o código precisaria ser público.
