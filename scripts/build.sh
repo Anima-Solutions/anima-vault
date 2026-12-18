@@ -47,7 +47,7 @@ in_node() { # in_node <dir> <comando>
 }
 restore_locales() {
   git -C "$SG" checkout -q -- src/locales
-  git -C "$EXT" checkout -q -- src/all/locales src/all/_locales
+  git -C "$EXT" checkout -q -- src/all/locales src/all/_locales src/chrome-mv3/manifest.json src/firefox/manifest.json
 }
 install_styleguide() { # empacota o fork e o põe no lugar de node_modules/passbolt-styleguide da extensão
   rm -f "$DIST"/passbolt-styleguide-*.tgz
@@ -112,13 +112,28 @@ node "$ROOT/scripts/brand-strings.mjs"
 step "Pacotes"
 install_styleguide # de novo, agora com src/locales da marca
 VERSION="$(node -p "require('$EXT/package.json').version")"
+# Versão publicada: <upstream>.<revisão> (as lojas exigem um número maior a cada envio). Só no empacotamento;
+# o manifest volta ao do upstream no trap, como os textos da marca.
+REVISION="$(cfg release.extensionRevision)"
+[[ "$REVISION" =~ ^[1-9][0-9]*$ ]] || { echo "✘ release.extensionRevision inválido: $REVISION" >&2; exit 1; }
+FULL_VERSION="$VERSION.$REVISION"
+for m in "$EXT/src/chrome-mv3/manifest.json" "$EXT/src/firefox/manifest.json"; do
+  node -e '
+    const fs = require("fs"); const [file, from, to] = process.argv.slice(1);
+    const s = fs.readFileSync(file, "utf8"); const old = `"version": "${from}"`;
+    if (s.split(old).length !== 2) { console.error(`✘ ${file}: "version": "${from}" não encontrado uma única vez`); process.exit(1); }
+    fs.writeFileSync(file, s.replace(old, `"version": "${to}"`));' "$m" "$VERSION" "$FULL_VERSION"
+done
 for target in chromium-mv3:chrome firefox:firefox; do
   config="${target%%:*}"; name="${target##*:}"
   rm -rf "$EXT/dist/$config"
   in_node "$EXT" "npx webpack --stats=errors-warnings --config webpack.$config.config.js"
-  cp "$EXT/dist/$config/passbolt-$VERSION.zip" "$DIST/anima-vault-$VERSION-$name.zip"
+  zip="$(ls "$EXT/dist/$config"/passbolt-*.zip | head -1)"
+  unzip -p "$zip" manifest.json | grep -q "\"version\": \"$FULL_VERSION\"" \
+    || { echo "✘ $name: o manifest do pacote não tem a versão $FULL_VERSION" >&2; exit 1; }
+  cp "$zip" "$DIST/anima-vault-$FULL_VERSION-$name.zip"
 done
 
 # ------------------------------------------------------------------ 6. resumo (os locales voltam no trap)
 step "Pronto"
-( cd "$DIST" && sha256sum anima-vault-"$VERSION"-*.zip passbolt-styleguide-*.tgz )
+( cd "$DIST" && sha256sum anima-vault-"$FULL_VERSION"-*.zip passbolt-styleguide-*.tgz )

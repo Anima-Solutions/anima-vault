@@ -14,7 +14,7 @@
     "$comment": "Commits dos forks que este repositório monta (o CI faz checkout exatamente deles). Mude junto com o fork.",
     "styleguide": {
       "repo": "Anima-Solutions/anima-vault-styleguide",
-      "commit": "223f89458090ee832d8dc87f95eaa49b5ec100ce",
+      "commit": "40cb1949c2eaa1f8bce5c50c53117419a36e65ba",
       "upstreamRepo": "passbolt/passbolt_styleguide"
     },
     "extension": {
@@ -25,6 +25,10 @@
     "api": {
       "upstreamRepo": "passbolt/passbolt_api"
     }
+  },
+  "release": {
+    "$comment": "Revisão da extensão sobre a versão do upstream: a extensão sai como <versão do upstream>.<revisão> (ex.: 5.18.1.1). Some 1 a cada novo envio às lojas com a mesma versão do upstream; volte para 1 quando o upstream mudar.",
+    "extensionRevision": 1
   },
   "paths": {
     "styleguide": "../anima-vault-src/passbolt_styleguide",
