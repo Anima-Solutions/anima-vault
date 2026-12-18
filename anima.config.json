@@ -14,7 +14,7 @@
     "$comment": "Commits dos forks que este repositório monta (o CI faz checkout exatamente deles). Mude junto com o fork.",
     "styleguide": {
       "repo": "Anima-Solutions/anima-vault-styleguide",
-      "commit": "9cdc0a8dbd421320b3abfb9a35dab7cd00f1869f",
+      "commit": "223f89458090ee832d8dc87f95eaa49b5ec100ce",
       "upstreamRepo": "passbolt/passbolt_styleguide"
     },
     "extension": {
