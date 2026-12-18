@@ -62,7 +62,8 @@ ssh anima_vps02 'docker exec anima-vault-app su -s /bin/bash -c "bin/cake passbo
 ```
 3.5 Nginx Proxy Manager: *Proxy Host* `vault.animahub.ai` → `anima-vault-app:80`, Let's Encrypt, *Force SSL*, *Websockets*.
 3.6 Teste de e-mail: `docker exec anima-vault-app su -s /bin/bash -c "bin/cake passbolt send_test_email --recipient=<e-mail>" www-data`.
-3.7 Backup diário: `crontab` com `15 3 * * * /srv/stacks/anima-vault/backup.sh >> /srv/backups/anima-vault/backup.log 2>&1`.
+3.7 Backup diário: a anima_vps02 não tem `cron`. Use o timer do systemd `anima-vault-backup.timer` (03:15, `Persistent=true`), que chama `backup.sh` e grava em `/srv/backups/anima-vault/backup.log`. Conferir: `systemctl list-timers anima-vault-backup.timer`.
+3.8 E-mail: o domínio do remetente (`MAIL_FROM`) precisa estar verificado no Resend (SPF/DKIM no DNS), senão o envio falha com `550 domain is not verified`.
 
 ## Fase 4: usuários
 A extensão fica presa ao domínio, então cada pessoa instala a extensão Ânima Vault e usa **"Recuperar conta"** em `https://vault.animahub.ai`, com o kit de recuperação (chave privada) e a frase-senha de sempre.
