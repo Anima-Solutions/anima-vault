@@ -38,6 +38,9 @@ services:
       DATASOURCES_DEFAULT_DATABASE: passbolt
       PASSBOLT_SSL_FORCE: "false"            # o HTTPS termina no Nginx Proxy Manager
       PASSBOLT_SECURITY_PROXIES_ACTIVE: "true"
+      # Chave do servidor migrada (fixa): o healthcheck via docker exec passa a enxergá-la, e uma chave
+      # trocada por engano faz a aplicação falhar em vez de seguir com outra chave.
+      PASSBOLT_GPG_SERVER_KEY_FINGERPRINT: ${SERVER_KEY_FINGERPRINT:?defina SERVER_KEY_FINGERPRINT no .env}
       EMAIL_DEFAULT_FROM: ${MAIL_FROM}
       EMAIL_TRANSPORT_DEFAULT_HOST: smtp.resend.com
       EMAIL_TRANSPORT_DEFAULT_PORT: 587
