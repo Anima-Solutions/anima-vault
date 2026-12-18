@@ -9,7 +9,7 @@
 # O push no GHCR usa o GITHUB_TOKEN do próprio workflow (permissão packages: write abaixo). Nenhum token fica no repositório.
 #
 # Saídas: imagem ghcr.io/anima-solutions/anima-vault:<api>-<commit> (imutável) e :<api> (última da versão),
-# os zips da extensão e o pacote do código-fonte (AGPL) como artefatos do workflow.
+# e os zips da extensão como artefato do workflow.
 name: build
 
 on:
@@ -131,18 +131,6 @@ jobs:
       - name: Teste de fumaça da imagem
         working-directory: anima-vault
         run: scripts/smoke-server.sh "$(cat dist/image-tag)"
-
-      - name: Código-fonte correspondente (AGPL)
-        working-directory: anima-vault
-        run: scripts/source-bundle.sh
-
-      - name: Pacote do código-fonte
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: anima-vault-codigo-fonte
-          path: anima-vault/dist/anima-vault-codigo-fonte-*.zip
-          if-no-files-found: error
-          retention-days: 90
 
       - name: Publicar no GHCR
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
