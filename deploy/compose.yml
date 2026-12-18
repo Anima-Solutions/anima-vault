@@ -1,4 +1,4 @@
-# [anima] Ânima Vault em produção (vps_anima01). Copiado para /srv/stacks/anima-vault/compose.yml.
+# [anima] Ânima Vault em produção (anima_vps02). Copiado para /srv/stacks/anima-vault/compose.yml.
 # Segredos só no .env ao lado (chmod 600), nunca no git. Modelo: .env.example.
 name: ${COMPOSE_PROJECT_NAME}
 

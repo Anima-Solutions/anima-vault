@@ -1,6 +1,6 @@
 # Ânima Vault: mapa dos pontos de marca (passo 2)
 
-Base: **Passbolt CE v5.17.0**, a versão em produção no `vps_anima02`. É o pacote `passbolt-ce-server 5.17.0-1` dentro da imagem `passbolt/passbolt:latest-ce`.
+Base: **Passbolt CE v5.17.0**, a versão em produção no `anima_vps01`. É o pacote `passbolt-ce-server 5.17.0-1` dentro da imagem `passbolt/passbolt:latest-ce`.
 Os clones de trabalho ficam em `~/Trabalho/Anima/anima-vault-src/<repo>`, com o remote `upstream` e a branch `anima/v5.x` criada a partir da tag `v5.17.0`.
 
 Legenda da estratégia:
@@ -183,7 +183,7 @@ O servidor **também embute o build do styleguide**: `webroot/js/app/api-*.js` (
 
 ---
 
-## 5. Infraestrutura: o que existe hoje (`vps_anima02`, só leitura)
+## 5. Infraestrutura: o que existe hoje (`anima_vps01`, só leitura)
 
 ```
 /srv/stacks/passbolt/{docker-compose.yml,.env,backup.sh,sql/}
@@ -193,10 +193,10 @@ O servidor **também embute o build do styleguide**: `webroot/js/app/api-*.js` (
 /srv/backups/passbolt/2026-11-2{2..5}_0315 (backup diário já existe)
 container_name: passbolt / passbolt-db  (fora do padrão ${COMPOSE_PROJECT_NAME}-<serviço>)
 image: passbolt/passbolt:latest-ce       (sem versão fixa: risco de upgrade involuntário)
-rede: anima_npm_shared_network           (no vps_anima01 ela se chama anima_proxymanager_shared_network)
+rede: anima_npm_shared_network           (no anima_vps02 ela se chama anima_proxymanager_shared_network)
 ```
 
-No `vps_anima01` ainda não existe nada de Passbolt. O NPM é o `anima-proxy-manager-app` (2.16.0).
+No `anima_vps02` ainda não existe nada de Passbolt. O NPM é o `anima-proxy-manager-app` (2.16.0).
 
 ---
 

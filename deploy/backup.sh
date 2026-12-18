@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# [anima] Backup diário do Ânima Vault (cron em vps_anima01). Mesmo formato do backup do Passbolt em vps_anima02.
+# [anima] Backup diário do Ânima Vault (cron em anima_vps02). Mesmo formato do backup do Passbolt em anima_vps01.
 # Copiado para /srv/stacks/anima-vault/backup.sh (chmod 700).
 set -euo pipefail
 STACK=/srv/stacks/anima-vault
