@@ -1,0 +1,315 @@
+<?php
+declare(strict_types=1);
+
+namespace Anima\Forms\Service;
+
+use Anima\Forms\Exception\FormUnavailableException;
+use Anima\Forms\Exception\StaleRecipientsException;
+use Anima\Forms\Model\Entity\Form;
+use App\Model\Entity\Permission;
+use App\Model\Entity\User;
+use App\Model\Table\PermissionsTable;
+use App\Notification\Email\EmailSubscriptionDispatcher;
+use App\Service\Resources\ResourcesAddService;
+use App\Service\Resources\ResourcesShareService;
+use App\Utility\OpenPGP\OpenPGPBackendFactory;
+use App\Utility\UserAccessControl;
+use Cake\Event\EventManager;
+use Cake\Http\Exception\BadRequestException;
+use Cake\I18n\DateTime;
+use Cake\ORM\Locator\LocatorAwareTrait;
+use Cake\Validation\Validation;
+use Exception;
+use Passbolt\Metadata\Model\Dto\MetadataResourceDto;
+
+/**
+ * Lado do cliente: abre o formulário e grava o envio inteiro ou nada, em nome de quem criou o formulário.
+ */
+class SubmissionService
+{
+    use LocatorAwareTrait;
+
+    private const MESSAGE = '~^-----BEGIN PGP MESSAGE-----\r?\n\r?\n[A-Za-z0-9+/=\r\n]+-----END PGP MESSAGE-----\s*$~';
+
+    /**
+     * @param \App\Service\Resources\ResourcesShareService $share Compartilhamento do Passbolt
+     * @param \Anima\Forms\Service\FormAccess $access Permissões
+     */
+    public function __construct(
+        private readonly ResourcesShareService $share,
+        private readonly FormAccess $access = new FormAccess(),
+    ) {
+    }
+
+    /**
+     * @param mixed $token Token do link
+     * @return array Só o que a página do cliente precisa
+     */
+    public function open(mixed $token): array
+    {
+        $form = $this->find($token, false);
+        $this->author($form);
+
+        return [
+            'name' => $form->name,
+            'blocks' => $form->blocks,
+            'now' => DateTime::now()->toIso8601String(),
+        ] + (new EncryptionContext())->forForm($form->folder_id, $form->blocks);
+    }
+
+    /**
+     * @param array $data Corpo do envio
+     * @return void
+     */
+    public function submit(array $data): void
+    {
+        $this->assertKeys($data, ['token', 'submission_id', 'metadata_key_id', 'items']);
+        if (!is_string($data['submission_id']) || !Validation::uuid($data['submission_id'])) {
+            throw new BadRequestException('O envio é inválido.');
+        }
+        $forms = $this->fetchTable('Anima/Forms.Forms');
+        $muted = $this->muteItemEmails();
+        try {
+            $forms->getConnection()->transactional(function () use ($forms, $data): void {
+                $form = $this->find($data['token'], true, $data['submission_id']);
+                if ($form->submission_id === $data['submission_id']) {
+                    return; // A resposta anterior se perdeu: o envio já está gravado.
+                }
+                $author = $this->author($form);
+                $items = $this->items($form, $data['items']);
+                $context = (new EncryptionContext())->forForm($form->folder_id, $form->blocks);
+                $this->assertCurrent($context, $data['metadata_key_id'], $items);
+                foreach ($items as $item) {
+                    $this->saveItem($form, $author, $context, $item);
+                }
+                $forms->saveOrFail($form->patch(
+                    ['submitted' => DateTime::now(), 'submission_id' => $data['submission_id']],
+                    ['guard' => false],
+                ));
+            });
+        } finally {
+            foreach ($muted as $dispatcher) {
+                EventManager::instance()->on($dispatcher);
+            }
+        }
+    }
+
+    /**
+     * @param mixed $token Token do link
+     * @param bool $lock Trava a linha até o fim da transação
+     * @param string|null $submissionId Aceita um formulário respondido por este mesmo envio
+     * @return \Anima\Forms\Model\Entity\Form
+     */
+    private function find(mixed $token, bool $lock, ?string $submissionId = null): Form
+    {
+        if (!is_string($token) || !preg_match('/^[A-Za-z0-9_-]{43}$/', $token)) {
+            throw new FormUnavailableException();
+        }
+        $query = $this->fetchTable('Anima/Forms.Forms')->find()->where(['token' => $token]);
+        /** @var \Anima\Forms\Model\Entity\Form|null $form */
+        $form = ($lock ? $query->epilog('FOR UPDATE') : $query)->first();
+        $state = $form?->state();
+        if ($state === Form::SUBMITTED && $form->submission_id !== $submissionId) {
+            throw new FormUnavailableException(FormUnavailableException::SUBMITTED);
+        }
+        if ($state !== Form::WAITING && $state !== Form::SUBMITTED) {
+            throw new FormUnavailableException();
+        }
+
+        return $form;
+    }
+
+    /**
+     * @param \Anima\Forms\Model\Entity\Form $form Formulário
+     * @return \App\Model\Entity\User Autor, ainda ativo e com edição na pasta
+     */
+    private function author(Form $form): User
+    {
+        $author = $this->access->activeUser($form->created_by);
+        if ($author === null || !$this->access->canEditFolder($author->id, $form->folder_id)) {
+            throw new FormUnavailableException();
+        }
+
+        return $author;
+    }
+
+    /**
+     * Confere a forma do envio. As mensagens de erro nunca citam o conteúdo recebido.
+     *
+     * @param \Anima\Forms\Model\Entity\Form $form Formulário
+     * @param mixed $items Itens recebidos
+     * @return array
+     */
+    private function items(Form $form, mixed $items): array
+    {
+        if (!is_array($items) || !array_is_list($items) || $items === []) {
+            throw new BadRequestException('O envio não tem respostas.');
+        }
+        $accesses = [];
+        foreach ($form->blocks as $block) {
+            if ($block['type'] === BlocksValidator::ACCESS) {
+                $accesses[$block['id']] = $block['required'];
+            }
+        }
+        $seen = [];
+        foreach ($items as $item) {
+            $this->assertKeys($item, ['block_id', 'metadata', 'secrets']);
+            $use = $item['block_id'];
+            if (!is_string($use) || !isset($accesses[$use]) || isset($seen[$use])) {
+                throw new BadRequestException('O envio não corresponde ao formulário.');
+            }
+            $seen[$use] = true;
+            $this->assertMessage($item['metadata']);
+            if (!is_array($item['secrets']) || !array_is_list($item['secrets'])) {
+                throw new BadRequestException('O envio é inválido.');
+            }
+            foreach ($item['secrets'] as $secret) {
+                $this->assertKeys($secret, ['user_id', 'data']);
+                $this->assertMessage($secret['data']);
+            }
+        }
+        if (array_diff_key(array_filter($accesses), $seen) !== []) {
+            throw new BadRequestException('Falta um acesso obrigatório.');
+        }
+
+        return $items;
+    }
+
+    /**
+     * @param array $context Contexto atual
+     * @param mixed $metadataKeyId Chave de metadados usada pelo navegador
+     * @param array $items Itens conferidos
+     * @return void
+     */
+    private function assertCurrent(array $context, mixed $metadataKeyId, array $items): void
+    {
+        $expected = array_column($context['recipients'], 'user_id');
+        sort($expected);
+        $current = $metadataKeyId === $context['metadata_key']['id'];
+        foreach ($items as $item) {
+            $received = array_column($item['secrets'], 'user_id');
+            sort($received);
+            $current = $current && $received === $expected;
+        }
+        if (!$current) {
+            throw new StaleRecipientsException($context);
+        }
+    }
+
+    /**
+     * @param \Anima\Forms\Model\Entity\Form $form Formulário
+     * @param \App\Model\Entity\User $author Autor
+     * @param array $context Contexto de criptografia
+     * @param array $item Item conferido
+     * @return void
+     */
+    private function saveItem(Form $form, User $author, array $context, array $item): void
+    {
+        $uac = new UserAccessControl($author->role->name, $author->id);
+        $secrets = array_column($item['secrets'], null, 'user_id');
+
+        // ResourcesAddService registra um ouvinte na tabela a cada chamada: cada item usa uma instância nova.
+        $this->getTableLocator()->remove('Resources');
+        $resource = (new ResourcesAddService())->add($uac, MetadataResourceDto::createFromArray([
+            'folder_parent_id' => $form->folder_id,
+            'resource_type_id' => $context['resource_types'][BlocksValidator::ACCESS],
+            'metadata' => $item['metadata'],
+            'metadata_key_id' => $context['metadata_key']['id'],
+            'metadata_key_type' => 'shared_key',
+            'secrets' => [['data' => $secrets[$author->id]['data']]],
+        ]));
+
+        unset($secrets[$author->id]);
+        $this->share->share(
+            $uac,
+            $resource->id,
+            $this->permissionChanges($form->folder_id, $resource->id, $author->id),
+            array_values($secrets),
+        );
+    }
+
+    /**
+     * Mudanças que deixam o item com as mesmas permissões da pasta.
+     *
+     * @param string $folderId Pasta
+     * @param string $resourceId Item
+     * @param string $authorId Dono atual do item
+     * @return array
+     */
+    private function permissionChanges(string $folderId, string $resourceId, string $authorId): array
+    {
+        $permissions = $this->fetchTable('Permissions');
+        $own = $permissions->find()->where(['aco_foreign_key' => $resourceId])->firstOrFail();
+        $ownChange = ['id' => $own->id, 'delete' => true];
+        $changes = [];
+        foreach ($permissions->find()->where(['aco_foreign_key' => $folderId])->all() as $permission) {
+            if ($permission->aro === PermissionsTable::USER_ARO && $permission->aro_foreign_key === $authorId) {
+                $ownChange = ['id' => $own->id, 'type' => $permission->type];
+                continue;
+            }
+            $changes[] = [
+                'aco' => PermissionsTable::RESOURCE_ACO,
+                'aco_foreign_key' => $resourceId,
+                'aro' => $permission->aro,
+                'aro_foreign_key' => $permission->aro_foreign_key,
+                'type' => $permission->type,
+            ];
+        }
+        if (($ownChange['type'] ?? null) !== Permission::OWNER) {
+            $changes[] = $ownChange;
+        }
+
+        return $changes;
+    }
+
+    /**
+     * Sem isto o Passbolt mandaria um e-mail por item a cada pessoa da pasta.
+     *
+     * @return array Ouvintes retirados, para devolver no fim
+     */
+    private function muteItemEmails(): array
+    {
+        $muted = [];
+        foreach (EventManager::instance()->listeners(ResourcesShareService::SHARE_SUCCESS_EVENT_NAME) as $listener) {
+            $target = is_array($listener['callable']) ? $listener['callable'][0] : null;
+            if ($target instanceof EmailSubscriptionDispatcher) {
+                EventManager::instance()->off($target);
+                $muted[] = $target;
+            }
+        }
+
+        return $muted;
+    }
+
+    /**
+     * @param mixed $data Objeto recebido
+     * @param array $keys Únicos campos aceitos, todos obrigatórios
+     * @return void
+     */
+    private function assertKeys(mixed $data, array $keys): void
+    {
+        if (!is_array($data) || array_diff_key($data, array_flip($keys)) || array_diff_key(array_flip($keys), $data)) {
+            throw new BadRequestException('O envio é inválido.');
+        }
+    }
+
+    /**
+     * @param mixed $message Mensagem OpenPGP para exatamente uma chave, sem nada fora da armadura
+     * @return void
+     */
+    private function assertMessage(mixed $message): void
+    {
+        $valid = false;
+        if (is_string($message) && preg_match(self::MESSAGE, $message)) {
+            try {
+                $info = OpenPGPBackendFactory::get()->getMessageInfo($message);
+                $valid = $info['asymmetric'] && count($info['recipients']) === 1;
+            } catch (Exception) {
+                $valid = false;
+            }
+        }
+        if (!$valid) {
+            throw new BadRequestException('O envio tem uma resposta que não está criptografada.');
+        }
+    }
+}

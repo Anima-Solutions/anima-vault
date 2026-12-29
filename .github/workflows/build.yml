@@ -132,6 +132,10 @@ jobs:
         working-directory: anima-vault
         run: scripts/smoke-server.sh "$(cat dist/image-tag)"
 
+      - name: Testes do plugin Forms
+        working-directory: anima-vault
+        run: scripts/test-forms.sh all
+
       - name: Publicar no GHCR
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
         working-directory: anima-vault

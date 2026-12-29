@@ -14,6 +14,11 @@
     "check:icons": "node scripts/build-icons.mjs --check"
   },
   "devDependencies": {
-    "@phosphor-icons/core": "2.1.1"
+    "@phosphor-icons/core": "2.1.1",
+    "@playwright/test": "1.65.1",
+    "jsdom": "31.3.0"
+  },
+  "dependencies": {
+    "openpgp": "6.3.2"
   }
 }

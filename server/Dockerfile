@@ -1,11 +1,13 @@
 # syntax=docker/dockerfile:1
-# Imagem do servidor Ânima Vault: a imagem OFICIAL do Passbolt CE + camada visual. Nenhum código PHP muda.
+# Imagem do servidor Ânima Vault: a imagem OFICIAL do Passbolt CE + camada visual + plugin Forms (server/forms).
+# Nenhum arquivo PHP do Passbolt muda: o plugin é registrado por /etc/passbolt/plugins.php.
 #
 # Montada por scripts/build-server.sh, que prepara o contexto (dist/server-context/):
 #   styleguide.tgz         build do fork do styleguide, com os textos da marca (scripts/build.sh)
 #   copy-styleguide.js     script da PRÓPRIA API (tag do upstream) que define o que vai para o webroot
 #   tools/                 brand-server.mjs, lib/brand.mjs, strings.json, tokens.css
 #   overlay/webroot/       favicons e logos do servidor (scripts/build-assets.sh)
+#   forms/                 plugin Forms, com openpgp.js e tokens.css já no webroot dele
 #
 # A imagem base é fixada por digest (PASSBOLT_IMAGE vem de anima.config.json).
 ARG PASSBOLT_IMAGE
@@ -37,7 +39,7 @@ COPY overlay/webroot/ /out/webroot/
 FROM ${PASSBOLT_IMAGE}
 ARG ANIMA_VERSION=dev
 LABEL org.opencontainers.image.title="Ânima Vault" \
-      org.opencontainers.image.description="Passbolt CE com a marca Ânima Vault (camada visual apenas)" \
+      org.opencontainers.image.description="Passbolt CE com a marca Ânima Vault (camada visual e formulários de acesso)" \
       org.opencontainers.image.source="https://github.com/Anima-Solutions/anima-vault" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.version="${ANIMA_VERSION}"
@@ -49,3 +51,9 @@ ENV PASSBOLT_META_TITLE="Ânima Vault" \
 COPY --from=assets /out/webroot/ /usr/share/php/passbolt/webroot/
 COPY --from=assets /out/resources/ /usr/share/php/passbolt/resources/
 COPY --from=assets /out/templates/ /usr/share/php/passbolt/templates/
+# Plugin Forms: código, páginas, registro e migração (executada pelo "passbolt migrate" que a imagem roda ao iniciar).
+COPY forms/src/ /usr/share/php/passbolt/plugins/Anima/Forms/src/
+COPY forms/templates/ /usr/share/php/passbolt/plugins/Anima/Forms/templates/
+COPY forms/webroot/ /usr/share/php/passbolt/webroot/anima-forms/
+COPY --chown=root:www-data forms/config/plugins.php /etc/passbolt/plugins.php
+COPY --chown=root:www-data forms/config/Migrations/ /etc/passbolt/Migrations/

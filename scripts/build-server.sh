@@ -32,6 +32,11 @@ cp "$ROOT/scripts/lib/brand.mjs" "$CTX/tools/lib/"
 cp "$ROOT/brand/strings.json" "$CTX/tools/"
 cp "$SG/src/less/anima/ds/tokens.css" "$CTX/tools/"
 cp -r "$ROOT/server/overlay/webroot" "$CTX/overlay/"
+mkdir "$CTX/forms"
+cp -r "$ROOT"/server/forms/{config,src,templates,webroot} "$CTX/forms/"
+mkdir -p "$CTX/forms/webroot/js/vendor"
+cp "$ROOT/node_modules/openpgp/dist/openpgp.min.mjs" "$CTX/forms/webroot/js/vendor/openpgp.js"
+cp "$SG/src/less/anima/ds/tokens.css" "$CTX/forms/webroot/"
 
 # ------------------------------------------------------------------ build
 docker build -f "$ROOT/server/Dockerfile" \
@@ -50,6 +55,9 @@ test -f webroot/fonts/anima/inter-latin-opsz-normal.woff2          || fail "Inte
 grep -q "Ânima Vault" webroot/favicon.svg 2>/dev/null || grep -q "GERADO" webroot/favicon.svg || fail "favicon do upstream"
 grep -q "nima Vault" webroot/locales/pt-BR/common.json             || fail "locales da UI sem a marca"
 grep -q "#11141b" templates/element/Email/module/button.php         || fail "botão de e-mail sem a cor da marca"
+# Plugin Forms no lugar e com PHP válido
+test -f webroot/anima-forms/js/vendor/openpgp.js && test -f webroot/anima-forms/tokens.css || fail "arquivos do plugin Forms ausentes"
+find plugins/Anima /etc/passbolt/plugins.php /etc/passbolt/Migrations/*_Anima* -name "*.php" -print0 | xargs -0 -n1 php -l >/dev/null || fail "PHP inválido no plugin Forms"
 # PHP e traduções válidos
 php -l templates/layout/email/html/default.php >/dev/null
 php -l templates/element/Email/module/button.php >/dev/null
