@@ -1,4 +1,4 @@
-import { isAnswered, parseNumber, parseUrl } from "./answers.js";
+import { isAnswered, parseAccessUrl, parseNumber, parseUrl } from "./answers.js";
 
 /** Tipo do campo personalizado e valor gravado, por tipo de bloco. */
 const FIELDS = {
@@ -32,7 +32,7 @@ function accessItem(block, { url, username, password, note }) {
       object_type: "PASSBOLT_RESOURCE_METADATA",
       name: block.label,
       ...(username ? { username } : {}),
-      ...(url ? { uris: [parseUrl(url)] } : {}),
+      ...(url ? { uris: [parseAccessUrl(url)] } : {}),
     },
     secret: {
       object_type: "PASSBOLT_SECRET_DATA",

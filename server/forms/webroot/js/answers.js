@@ -34,10 +34,20 @@ export function isAnswered(value) {
 
 /** Endereço completo, com https:// quando o cliente não digitou o protocolo; nulo se não for um endereço da web. */
 export function parseUrl(text) {
-  const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+  return parseAddress(text, "https", /^https?:$/);
+}
+
+/** Como parseUrl, mas um Acesso também pode ser de FTP ou SFTP; ftp.loja.com sem protocolo vira ftp://ftp.loja.com. */
+export function parseAccessUrl(text) {
+  const guess = /^(s?ftp)\./i.exec(text)?.[1].toLowerCase() ?? "https";
+  return parseAddress(text, guess, /^(https?|s?ftp):$/);
+}
+
+function parseAddress(text, defaultProtocol, allowed) {
+  const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `${defaultProtocol}://${text}`;
   try {
     const { protocol, hostname } = new URL(full);
-    return /^https?:$/.test(protocol) && hostname.includes(".") && !/\s/.test(text) ? full : null;
+    return allowed.test(protocol) && hostname.includes(".") && !/\s/.test(text) ? full : null;
   } catch {
     return null;
   }
@@ -56,7 +66,7 @@ function validateAccess(block, value, errors) {
   for (const [name, limit] of Object.entries(ACCESS_LIMITS)) {
     if (value[name].length > limit) errors[`${block.id}.${name}`] = tooLong(limit);
   }
-  const urlError = value.url && checkUrl(value.url, ACCESS_LIMITS.url);
+  const urlError = value.url && checkUrl(value.url, parseAccessUrl, ACCESS_LIMITS.url);
   if (urlError) errors[`${block.id}.url`] = urlError;
   if (block.required && !value.password) errors[`${block.id}.password`] = REQUIRED;
 }
@@ -64,15 +74,15 @@ function validateAccess(block, value, errors) {
 function checkAnswer({ type, required, options }, value) {
   if (!isAnswered(value)) return required ? REQUIRED : null;
   if (value.length > LIMITS[type]) return tooLong(LIMITS[type]);
-  if (type === "url") return checkUrl(value, LIMITS.url);
+  if (type === "url") return checkUrl(value, parseUrl, LIMITS.url);
   if (type === "number" && parseNumber(value) === null) return "Digite um número válido, com até 15 dígitos.";
   if (type === "choice" && !options.includes(value)) return "Escolha uma das opções.";
   return null;
 }
 
 /** O limite vale para o endereço que será gravado, já com o protocolo. */
-function checkUrl(text, limit) {
-  const url = parseUrl(text);
+function checkUrl(text, parse, limit) {
+  const url = parse(text);
   if (!url) return "Digite um endereço válido, como https://exemplo.com.";
   return url.length > limit ? tooLong(limit) : null;
 }

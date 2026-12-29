@@ -96,3 +96,22 @@ test("FORM-26 um número com ponto de milhar é gravado com o valor inteiro", ()
   const typed = ["1.500", "10.000", "-1.234.567", "1.500,00", "1.5", "0.500", "1500", "2,5"];
   assert.deepEqual(typed.map(parseNumber), [1500, 10000, -1234567, 1500, 1.5, 0.5, 1500, 2.5]);
 });
+
+test("FORM-43 o endereço de um Acesso aceita FTP e SFTP e é gravado com o protocolo certo", () => {
+  const ftp = block("access", "FTP ou SFTP");
+  const saved = (url) => {
+    const values = { [ftp.id]: access({ url, password: "x" }) };
+    assert.deepEqual(validateAnswers([ftp], values), {}, url);
+    return buildItems({ name: "Acessos", blocks: [ftp] }, values, new Date())[0].metadata.uris;
+  };
+  for (const [typed, stored] of [
+    ["ftp://loja.com", "ftp://loja.com"], ["sftp://loja.com:2222/public", "sftp://loja.com:2222/public"],
+    ["ftp.loja.com", "ftp://ftp.loja.com"], ["sftp.loja.com:22", "sftp://sftp.loja.com:22"], ["loja.com", "https://loja.com"],
+  ]) assert.deepEqual(saved(typed), [stored]);
+
+  for (const url of ["javascript://loja.com", "file://loja.com/x", "ssh://loja.com"]) {
+    assert.deepEqual(Object.keys(check(ftp, access({ url }))), [`${ftp.id}.url`], url);
+  }
+  const site = block("url", "Site");
+  assert.deepEqual(Object.keys(check(site, "ftp://loja.com")), [site.id]);
+});
