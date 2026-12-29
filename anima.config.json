@@ -19,7 +19,7 @@
     },
     "extension": {
       "repo": "Anima-Solutions/anima-vault-extension",
-      "commit": "ce551b09460dd742ba221c17ba88a8a34c99292d",
+      "commit": "405e34a768474f68aff0e6371291db0dd0dd36fb",
       "upstreamRepo": "passbolt/passbolt_browser_extension"
     },
     "api": {
@@ -28,7 +28,7 @@
   },
   "release": {
     "$comment": "Revisão da extensão sobre a versão do upstream: a extensão sai como <versão do upstream>.<revisão> (ex.: 5.18.1.1). Some 1 a cada novo envio às lojas com a mesma versão do upstream; volte para 1 quando o upstream mudar.",
-    "extensionRevision": 2
+    "extensionRevision": 3
   },
   "paths": {
     "styleguide": "../anima-vault-src/passbolt_styleguide",
