@@ -11,6 +11,7 @@ use App\Test\Factory\GroupFactory;
 use App\Test\Factory\UserFactory;
 use App\Test\Lib\AppIntegrationTestCase;
 use App\Utility\OpenPGP\OpenPGPBackendFactory;
+use Cake\Cache\Cache;
 use Cake\Core\Configure;
 use Cake\Event\EventManager;
 use Cake\Http\Middleware\CsrfProtectionMiddleware;
@@ -19,6 +20,7 @@ use Cake\Utility\Text;
 use Passbolt\Folders\FoldersPlugin;
 use Passbolt\Folders\Model\Entity\Folder;
 use Passbolt\Folders\Test\Factory\FolderFactory;
+use Passbolt\Log\LogPlugin;
 use Passbolt\Metadata\MetadataPlugin;
 use Passbolt\Metadata\Model\Entity\MetadataKey;
 use Passbolt\Metadata\Test\Factory\MetadataKeyFactory;
@@ -50,10 +52,12 @@ abstract class FormsTestCase extends AppIntegrationTestCase
         foreach (
             [
                 FoldersPlugin::class, MetadataPlugin::class, ResourceTypesPlugin::class, SecretRevisionsPlugin::class,
+                LogPlugin::class,
             ] as $plugin
         ) {
             $this->enableFeaturePlugin($plugin);
         }
+        Cache::clear('default'); // contadores do limite de requisições
         // Como em produção: cada segredo precisa estar criptografado para a pessoa certa.
         Configure::write('passbolt.security.secrets.validateRecipient', true);
 
@@ -98,13 +102,26 @@ abstract class FormsTestCase extends AppIntegrationTestCase
     }
 
     /**
+     * Em produção cada requisição é um processo novo. Aqui a aplicação reinicia no mesmo processo: sem isto os
+     * ouvintes do Passbolt se acumulam, e as tabelas já abertas não recebem os que ele registra ao iniciar.
+     *
+     * @param array|string $url Endereço
+     * @param string $method Método
+     * @param array|string $data Corpo
+     * @return void
+     */
+    protected function _sendRequest(array|string $url, string $method, array|string $data = []): void
+    {
+        EventManager::instance(new EventManager());
+        $this->getTableLocator()->clear();
+        parent::_sendRequest($url, $method, $data);
+    }
+
+    /**
      * @return void
      */
     private function jsonRequest(): void
     {
-        // Em produção cada requisição é um processo novo. Aqui a aplicação reinicia no mesmo processo e
-        // registraria os ouvintes do Passbolt de novo.
-        EventManager::instance(new EventManager());
         $token = (new CsrfProtectionMiddleware())->createToken();
         $this->cookie('csrfToken', $token);
         $this->configRequest(['headers' => [

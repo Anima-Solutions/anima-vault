@@ -1,7 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { test as base, expect } from "@playwright/test";
 import { Person } from "./vault.mjs";
 
 const vault = {};
+
+// Cada teste chega por um IP, como clientes diferentes atrás do proxy: o limite de requisições é por IP.
+let lastIp = 0;
+const test = base.extend({
+  extraHTTPHeaders: async ({}, use) => use({ "X-Real-IP": `10.0.0.${++lastIp}` }),
+});
 
 test.beforeAll(async ({ playwright }) => {
   const people = await Promise.all(["ada", "betty"].map(async (name) =>
@@ -85,7 +91,9 @@ test("FORM-29 de vários envios simultâneos do mesmo link, só um é gravado", 
 
   // Um visitante por envio: requisições da mesma sessão esperariam umas pelas outras.
   const visitors = await Promise.all(Array.from({ length: 6 }, async () => {
-    const visitor = new Person(await playwright.request.newContext({ baseURL: "http://127.0.0.1:18080" }), "visitante");
+    const visitor = new Person(await playwright.request.newContext({
+      baseURL: "http://127.0.0.1:18080", extraHTTPHeaders: { "X-Real-IP": `10.0.0.${++lastIp}` },
+    }), "visitante");
     await visitor.request.get("/forms/r");
     return visitor;
   }));
@@ -158,4 +166,23 @@ test("FORM-42 duplicar pela lista cria só um rascunho na pasta escolhida", asyn
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: "Cliente Destino" })).toContainText("Rascunho");
   await expect(rows.filter({ hasText: "Cliente Origem" })).toContainText("Aguardando");
+});
+
+test("FORM-38 as páginas públicas respondem 429 depois de 30 requisições por minuto do mesmo IP", async ({ request, playwright }) => {
+  const status = async (call) => (await call).status();
+  const post = async (path) => {
+    const csrf = (await request.storageState()).cookies.find(({ name }) => name === "csrfToken").value;
+    return status(request.post(path, { data: { token: "x" }, headers: { "X-CSRF-Token": decodeURIComponent(csrf) } }));
+  };
+  const page = () => status(request.get("/forms/r"));
+  const [opened, refused] = [[], []];
+  for (let i = 0; i < 15; i++) opened.push(await page(), await post("/forms/public/open.json"));
+  for (const again of [page, () => post("/forms/public/open.json"), () => post("/forms/public/submit.json")]) refused.push(await again());
+  expect(opened).toEqual(Array(15).fill([200, 410]).flat());
+  expect(refused).toEqual([429, 429, 429]);
+
+  // Outro IP e a área da equipe não são afetados.
+  const other = await playwright.request.newContext({ extraHTTPHeaders: { "X-Real-IP": "10.0.1.1" } });
+  expect(await status(other.get("http://127.0.0.1:18080/forms/r"))).toBe(200);
+  expect(await status(request.get("/auth/login"))).toBe(200);
 });

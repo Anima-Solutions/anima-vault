@@ -121,9 +121,10 @@ class FormsService
      */
     public function generateLink(UserAccessControl $uac, string $id): Form
     {
-        return $this->transition($uac, $id, Form::DRAFT, function (Form $form): array {
+        return $this->transition($uac, $id, Form::DRAFT, function (Form $form) use ($uac): array {
             (new BlocksValidator())->assertPublishable($form->name, $form->blocks);
             (new EncryptionContext())->assertReady($form->blocks);
+            EventRecord::write($uac, EventRecord::LINK_GENERATED, $form);
 
             return [
                 'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='),
@@ -139,7 +140,11 @@ class FormsService
      */
     public function revoke(UserAccessControl $uac, string $id): Form
     {
-        return $this->transition($uac, $id, Form::WAITING, fn (Form $form) => ['revoked' => DateTime::now()]);
+        return $this->transition($uac, $id, Form::WAITING, function (Form $form) use ($uac): array {
+            EventRecord::write($uac, EventRecord::LINK_REVOKED, $form);
+
+            return ['revoked' => DateTime::now()];
+        });
     }
 
     /**

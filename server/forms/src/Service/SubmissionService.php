@@ -79,8 +79,10 @@ class SubmissionService
                 $items = $this->items($form, $data['items']);
                 $context = (new EncryptionContext())->forForm($form->folder_id, $form->blocks);
                 $this->assertCurrent($context, $data['metadata_key_id'], $items);
+                $uac = new UserAccessControl($author->role->name, $author->id);
+                EventRecord::write($uac, EventRecord::SUBMITTED, $form);
                 foreach ($items as $item) {
-                    $this->saveItem($form, $author, $context, $item);
+                    $this->saveItem($uac, $form, $context, $item);
                 }
                 $forms->saveOrFail($form->patch(
                     ['submitted' => DateTime::now(), 'submission_id' => $data['submission_id']],
@@ -203,15 +205,14 @@ class SubmissionService
     }
 
     /**
+     * @param \App\Utility\UserAccessControl $uac Autor do formulário
      * @param \Anima\Forms\Model\Entity\Form $form Formulário
-     * @param \App\Model\Entity\User $author Autor
      * @param array $context Contexto de criptografia
      * @param array $item Item conferido
      * @return void
      */
-    private function saveItem(Form $form, User $author, array $context, array $item): void
+    private function saveItem(UserAccessControl $uac, Form $form, array $context, array $item): void
     {
-        $uac = new UserAccessControl($author->role->name, $author->id);
         $secrets = array_column($item['secrets'], null, 'user_id');
 
         // ResourcesAddService registra um ouvinte na tabela a cada chamada: cada item usa uma instância nova.
@@ -222,14 +223,14 @@ class SubmissionService
             'metadata' => $item['metadata'],
             'metadata_key_id' => $context['metadata_key']['id'],
             'metadata_key_type' => 'shared_key',
-            'secrets' => [['data' => $secrets[$author->id]['data']]],
+            'secrets' => [['data' => $secrets[$uac->getId()]['data']]],
         ]));
 
-        unset($secrets[$author->id]);
+        unset($secrets[$uac->getId()]);
         $this->share->share(
             $uac,
             $resource->id,
-            $this->permissionChanges($form->folder_id, $resource->id, $author->id),
+            $this->permissionChanges($form->folder_id, $resource->id, $uac->getId()),
             array_values($secrets),
         );
     }

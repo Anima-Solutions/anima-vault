@@ -3,7 +3,10 @@ declare(strict_types=1);
 
 namespace Anima\Forms;
 
+use App\Middleware\HttpProxyMiddleware;
 use Cake\Core\BasePlugin;
+use Cake\Core\Configure;
+use Cake\Http\Middleware\RateLimitMiddleware;
 use Cake\Routing\RouteBuilder;
 
 /**
@@ -35,10 +38,35 @@ class FormsPlugin extends BasePlugin
                     ->setPatterns(['id' => self::UUID])->setPass(['id'])->setMethods(['POST']);
             }
 
-            $public = ['controller' => 'PublicForms'];
-            $routes->connect('/r', $public + ['action' => 'page'])->setMethods(['GET']);
-            $routes->connect('/public/open', $public + ['action' => 'open'])->setMethods(['POST']);
-            $routes->connect('/public/submit', $public + ['action' => 'submit'])->setMethods(['POST']);
+            $routes->registerMiddleware('formsRateLimit', $this->rateLimit());
+            $routes->scope('/', function (RouteBuilder $routes): void {
+                $routes->setExtensions(['json']);
+                $routes->applyMiddleware('formsRateLimit');
+                $public = ['controller' => 'PublicForms'];
+                $routes->connect('/r', $public + ['action' => 'page'])->setMethods(['GET']);
+                $routes->connect('/public/open', $public + ['action' => 'open'])->setMethods(['POST']);
+                $routes->connect('/public/submit', $public + ['action' => 'submit'])->setMethods(['POST']);
+            });
         });
+    }
+
+    /**
+     * Limite das páginas públicas por endereço IP.
+     *
+     * @return \Cake\Http\Middleware\RateLimitMiddleware
+     */
+    private function rateLimit(): RateLimitMiddleware
+    {
+        // O proxy sobrescreve X-Real-IP. Em X-Forwarded-For ele só acrescenta, e o cliente poderia forjar o início.
+        $behindProxy = Configure::read(HttpProxyMiddleware::PASSBOLT_SECURITY_PROXIES_ACTIVE_CONFIG_NAME);
+
+        return new RateLimitMiddleware([
+            'limit' => 30,
+            'window' => 60,
+            'strategy' => RateLimitMiddleware::STRATEGY_FIXED_WINDOW,
+            'ipHeader' => $behindProxy ? ['X-Real-IP', 'remote_addr'] : 'remote_addr',
+            'headers' => false,
+            'message' => 'Muitas requisições. Tente de novo em um minuto.',
+        ]);
     }
 }
