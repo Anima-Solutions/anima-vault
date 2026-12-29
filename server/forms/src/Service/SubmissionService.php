@@ -9,6 +9,8 @@ use Anima\Forms\Model\Entity\Form;
 use App\Model\Entity\Permission;
 use App\Model\Entity\User;
 use App\Model\Table\PermissionsTable;
+use App\Notification\Email\Email;
+use App\Notification\Email\EmailSender;
 use App\Notification\Email\EmailSubscriptionDispatcher;
 use App\Service\Resources\ResourcesAddService;
 use App\Service\Resources\ResourcesShareService;
@@ -17,10 +19,12 @@ use App\Utility\UserAccessControl;
 use Cake\Event\EventManager;
 use Cake\Http\Exception\BadRequestException;
 use Cake\I18n\DateTime;
+use Cake\Log\Log;
 use Cake\ORM\Locator\LocatorAwareTrait;
 use Cake\Validation\Validation;
 use Exception;
 use Passbolt\Metadata\Model\Dto\MetadataResourceDto;
+use ReflectionFunction;
 
 /**
  * Lado do cliente: abre o formulário e grava o envio inteiro ou nada, em nome de quem criou o formulário.
@@ -70,10 +74,10 @@ class SubmissionService
         $forms = $this->fetchTable('Anima/Forms.Forms');
         $muted = $this->muteItemEmails();
         try {
-            $forms->getConnection()->transactional(function () use ($forms, $data): void {
+            $saved = $forms->getConnection()->transactional(function () use ($forms, $data): ?array {
                 $form = $this->find($data['token'], true, $data['submission_id']);
                 if ($form->submission_id === $data['submission_id']) {
-                    return; // A resposta anterior se perdeu: o envio já está gravado.
+                    return null; // A resposta anterior se perdeu: o envio já está gravado.
                 }
                 $author = $this->author($form);
                 $items = $this->items($form, $data['items']);
@@ -88,11 +92,35 @@ class SubmissionService
                     ['submitted' => DateTime::now(), 'submission_id' => $data['submission_id']],
                     ['guard' => false],
                 ));
+
+                return [$form, $author];
             });
         } finally {
             foreach ($muted as $dispatcher) {
                 EventManager::instance()->on($dispatcher);
             }
+        }
+        if ($saved !== null) {
+            $this->notifyAuthor(...$saved);
+        }
+    }
+
+    /**
+     * Um único e-mail por envio. O envio já está gravado: uma falha aqui vai para o log e não chega ao cliente.
+     *
+     * @param \Anima\Forms\Model\Entity\Form $form Formulário
+     * @param \App\Model\Entity\User $author Autor
+     * @return void
+     */
+    private function notifyAuthor(Form $form, User $author): void
+    {
+        try {
+            (new EmailSender())->sendEmail(new Email($author, "Formulário respondido: $form->name", [
+                'title' => 'Formulário respondido',
+                'body' => ['form_name' => $form->name, 'folder_id' => $form->folder_id],
+            ], 'Anima/Forms.form_submitted'));
+        } catch (Exception $e) {
+            Log::error("Aviso do formulário $form->id não entrou na fila de e-mails: " . $e->getMessage());
         }
     }
 
@@ -278,7 +306,7 @@ class SubmissionService
     {
         $muted = [];
         foreach (EventManager::instance()->listeners(ResourcesShareService::SHARE_SUCCESS_EVENT_NAME) as $listener) {
-            $target = is_array($listener['callable']) ? $listener['callable'][0] : null;
+            $target = (new ReflectionFunction($listener['callable']))->getClosureThis(); // o Cake guarda Closures
             if ($target instanceof EmailSubscriptionDispatcher) {
                 EventManager::instance()->off($target);
                 $muted[] = $target;

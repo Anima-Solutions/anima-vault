@@ -186,3 +186,66 @@ test("FORM-38 as páginas públicas respondem 429 depois de 30 requisições por
   expect(await status(other.get("http://127.0.0.1:18080/forms/r"))).toBe(200);
   expect(await status(request.get("/auth/login"))).toBe(200);
 });
+
+const LONG = "Painel-administrativo-com-um-nome-muito-comprido-e-sem-nenhum-espaço-para-quebrar-a-linha";
+const everyBlock = () => ["access", "short_text", "long_text", "password", "url", "number", "yes_no", "choice", "heading"]
+  .map((type) => ({
+    id: crypto.randomUUID(), type, label: `${LONG} ${type}`, help: `Ajuda ${LONG}`, required: false,
+    ...(type === "choice" ? { options: [LONG, "Outra"] } : {}),
+  }));
+
+/** Nenhuma rolagem horizontal e todos os controles inteiros dentro da janela. */
+async function expectFits(page) {
+  const overflow = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const outside = [...document.querySelectorAll("button, input, textarea, select, a, h1, h2, label, legend")]
+      .filter((node) => { const box = node.getBoundingClientRect(); return box.left < 0 || box.right > width + 0.5; });
+    return { scroll: document.documentElement.scrollWidth - width, outside: outside.map((node) => node.outerHTML.slice(0, 80)) };
+  });
+  expect(overflow).toEqual({ scroll: 0, outside: [] });
+}
+
+test("FORM-09 em 1024 px o editor mostra todos os controles sem rolagem horizontal", async ({ browser }) => {
+  const folder_id = await vault.ada.createFolder("Cliente com um nome de pasta bem comprido para testar a largura da tela");
+  const { id } = await vault.ada.call("POST", "/forms.json", { folder_id, name: LONG, blocks: everyBlock() });
+  const team = await teamPage(browser, `/forms#${id}`);
+  for (const width of [1024, 1440]) {
+    await team.setViewportSize({ width, height: 768 });
+    await expect(team.getByRole("button", { name: "Remover" })).toHaveCount(9);
+    await expectFits(team);
+  }
+  await team.setViewportSize({ width: 1024, height: 768 });
+  await team.getByRole("button", { name: "Gerar link" }).click();
+  await expect(team.getByRole("button", { name: "Revogar link" })).toBeVisible();
+  await expectFits(team);
+  await team.goto("about:blank");
+  await team.goto("/forms");
+  await expect(team.getByRole("table")).toBeVisible();
+  await expectFits(team);
+  for (const button of await team.getByRole("button", { name: "Duplicar" }).all()) {
+    expect((await button.boundingBox()).height).toBeLessThan(50); // rótulo em uma linha só
+  }
+});
+
+test("FORM-15 em 360 px o cliente preenche e envia todos os blocos sem rolagem horizontal", async ({ browser }) => {
+  const folderId = await vault.ada.createFolder("Cliente Celular");
+  const { link } = await publish(folderId, everyBlock(), LONG);
+  const context = await browser.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+  const client = await context.newPage();
+  await client.goto(link);
+  await expect(client.getByRole("button", { name: "Enviar" })).toBeVisible();
+  await expectFits(client);
+
+  await client.getByLabel(`${LONG} url`).fill("nada");
+  await client.getByRole("button", { name: "Enviar" }).tap();
+  await expect(client.getByText("Digite um endereço válido")).toBeVisible();
+  await expectFits(client);
+
+  await client.getByLabel(`${LONG} url`).fill("loja.com");
+  await client.getByLabel(LONG, { exact: true }).tap();
+  await client.getByLabel("Senha", { exact: true }).fill("pelo celular");
+  await client.getByRole("button", { name: "Enviar" }).tap();
+  await expect(client.getByRole("heading", { name: "Respostas recebidas" })).toBeVisible();
+  await expectFits(client);
+  expect(await vault.ada.readFolder(folderId, vault.metadataKey)).toHaveLength(2);
+});
