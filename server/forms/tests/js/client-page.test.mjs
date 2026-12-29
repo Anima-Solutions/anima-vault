@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { button, labelled, root, type, until } from "./dom.mjs";
-import { block, decrypt, metadata, openForm, person } from "./fixtures.mjs";
+import { block, decrypt, generate, metadata, openForm, person } from "./fixtures.mjs";
+import { stripIdentity } from "./helpers.mjs";
+import { ApiError } from "../../webroot/js/api.js";
 import { clientPage } from "../../webroot/js/client-page.js";
 
-/** Abre a página com um servidor simulado que guarda os envios. */
-async function open(blocks) {
+/** Abre a página com um servidor simulado que guarda os envios. `reply` decide a resposta de cada um. */
+async function open(blocks, reply = () => null) {
   const main = root();
   const sent = [];
   await clientPage(main, {
@@ -13,7 +15,7 @@ async function open(blocks) {
     api: async (method, path, data) => {
       if (path.endsWith("open.json")) return openForm(blocks);
       sent.push(data);
-      return null;
+      return reply(sent.length);
     },
   });
   return { main, sent };
@@ -66,4 +68,26 @@ test("FORM-26 o item de respostas sai criptografado com cada pergunta e a data d
   assert.deepEqual(open_.custom_fields.map(({ metadata_key }) => metadata_key), ["Empresa", "Tem blog?", "Plano"]);
   const secret = await decrypt(item.secrets[0].data, person);
   assert.deepEqual(secret.custom_fields.map(({ secret_value }) => secret_value), ["Loja", false, "Completo"]);
+});
+
+test("FORM-31 se as pessoas da pasta mudaram, a página criptografa para a lista atual e reenvia as mesmas respostas", async () => {
+  const betty = await generate({ type: "ecc", curve: "curve25519Legacy" });
+  const recipients = [["ada", person], ["betty", betty]]
+    .map(([user_id, { publicKey }]) => ({ user_id, armored_key: stripIdentity(publicKey) }));
+  const question = block("short_text", "Empresa");
+  const { main, sent } = await open([question], (attempt) => {
+    if (attempt === 1) throw new ApiError(409, { ...openForm([question]), recipients });
+    return null;
+  });
+  type(labelled(main, "Empresa"), "Loja");
+  button(main, "Enviar").click();
+  await until(() => main.textContent.includes("Respostas recebidas"));
+
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].submission_id, sent[1].submission_id);
+  const [{ secrets }] = sent[1].items;
+  assert.deepEqual(secrets.map(({ user_id }) => user_id), ["ada", "betty"]);
+  for (const [i, reader] of [person, betty].entries()) {
+    assert.equal((await decrypt(secrets[i].data, reader)).custom_fields[0].secret_value, "Loja");
+  }
 });

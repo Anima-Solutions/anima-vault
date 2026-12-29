@@ -1,7 +1,7 @@
 import * as openpgp from "../../webroot/js/vendor/openpgp.js";
 import { stripIdentity } from "./helpers.mjs";
 
-const generate = (options) => openpgp.generateKey({ userIDs: [{ name: "Pessoa", email: "p@example.com" }], format: "object", ...options });
+export const generate = (options) => openpgp.generateKey({ userIDs: [{ name: "Pessoa", email: "p@example.com" }], format: "object", ...options });
 
 export const person = await generate({ type: "ecc", curve: "curve25519Legacy" });
 export const metadata = await generate({ type: "ecc", curve: "curve25519Legacy" });

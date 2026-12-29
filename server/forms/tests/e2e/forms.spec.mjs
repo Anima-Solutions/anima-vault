@@ -22,6 +22,15 @@ async function teamPage(browser, path = "/forms") {
   return page;
 }
 
+const accessBlock = (label) => ({ id: crypto.randomUUID(), type: "access", label, help: "", required: true });
+
+/** Cria o formulário e o link pela API, para os testes que não são sobre o editor. */
+async function publish(folder_id, blocks, name = "Acessos") {
+  const { id } = await vault.ada.call("POST", "/forms.json", { folder_id, name, blocks });
+  const { link } = await vault.ada.call("POST", `/forms/${id}/link.json`, {});
+  return { id, link, token: link.split("#")[1] };
+}
+
 test("FORM-25 do formulário montado pela equipe ao item na pasta, sem resposta legível na rede", async ({ browser }) => {
   const folderId = await vault.ada.createFolder("Cliente Um", [vault.betty]);
   const team = await teamPage(browser);
@@ -61,4 +70,29 @@ test("FORM-25 do formulário montado pela equipe ao item na pasta, sem resposta 
       object_type: "PASSBOLT_SECRET_DATA", password: "S3nh@-do-cliente", description: "Token no celular",
     });
   }
+});
+
+test("FORM-29 de vários envios simultâneos do mesmo link, só um é gravado", async ({ browser, playwright }) => {
+  const folderId = await vault.ada.createFolder("Cliente Simultâneo", [vault.betty]);
+  const { token } = await publish(folderId, [accessBlock("Hospedagem")]);
+  const client = await (await browser.newContext()).newPage();
+  let body;
+  await client.route("**/forms/public/submit.json", (route) => { body = route.request().postDataJSON(); return route.abort(); });
+  await client.goto(`/forms/r#${token}`);
+  await client.getByLabel("Senha").fill("simultânea");
+  await client.getByRole("button", { name: "Enviar" }).click();
+  await expect.poll(() => body).toBeTruthy();
+
+  // Um visitante por envio: requisições da mesma sessão esperariam umas pelas outras.
+  const visitors = await Promise.all(Array.from({ length: 6 }, async () => {
+    const visitor = new Person(await playwright.request.newContext({ baseURL: "http://127.0.0.1:18080" }), "visitante");
+    await visitor.request.get("/forms/r");
+    return visitor;
+  }));
+  const results = await Promise.all(visitors.map((visitor) =>
+    visitor.call("POST", "/forms/public/submit.json", { ...body, submission_id: crypto.randomUUID() })
+      .then(() => 200, (error) => Number(error.message.match(/: (\d{3}) /)[1]))));
+
+  expect(results.sort()).toEqual([200, 410, 410, 410, 410, 410]);
+  expect(await vault.ada.readFolder(folderId, vault.metadataKey)).toHaveLength(1);
 });

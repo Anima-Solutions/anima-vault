@@ -4,6 +4,8 @@ import { el } from "./dom.js";
 import { renderBlock } from "./fields.js";
 import { buildItems } from "./items.js";
 
+const MAX_REENCRYPTIONS = 3;
+
 /**
  * Página do cliente. `api` é a função request de api.js.
  */
@@ -12,6 +14,9 @@ export async function clientPage(root, { token, api }) {
   // O relógio do cliente pode estar errado: a data vem do servidor, mais o tempo com a página aberta.
   const openedAt = performance.now();
   const serverNow = () => new Date(Date.parse(form.now) + performance.now() - openedAt);
+
+  // O mesmo em toda nova tentativa: o servidor reconhece um envio que já gravou.
+  const submissionId = crypto.randomUUID();
 
   const blocks = form.blocks.map((block) => ({ id: block.id, ...renderBlock(block) }));
   const fields = Object.assign({}, ...blocks.map((block) => block.fields));
@@ -29,16 +34,26 @@ export async function clientPage(root, { token, api }) {
     const values = Object.fromEntries(blocks.map(({ id, read }) => [id, read()]));
     if (!showErrors(validateAnswers(form.blocks, values))) return;
     submit.disabled = true;
-    await api("POST", "/forms/public/submit.json", {
-      token,
-      submission_id: crypto.randomUUID(),
-      metadata_key_id: form.metadata_key.id,
-      items: await encryptItems(buildItems(form, values, serverNow()), form),
-    });
+    await submitEncrypted(buildItems(form, values, serverNow()));
     root.replaceChildren(
       el("h1", {}, "Respostas recebidas"),
       el("p", { className: "lead" }, "Tudo certo. Você já pode fechar esta página."),
     );
+  }
+
+  /** Se as pessoas da pasta ou a chave de metadados mudaram, criptografa de novo para as atuais e reenvia. */
+  async function submitEncrypted(items) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await api("POST", "/forms/public/submit.json", {
+          token, submission_id: submissionId, metadata_key_id: form.metadata_key.id, items: await encryptItems(items, form),
+        });
+        return;
+      } catch (error) {
+        if (error.status !== 409 || attempt > MAX_REENCRYPTIONS) throw error;
+        Object.assign(form, error.body);
+      }
+    }
   }
 
   /** Mostra os erros nos campos e leva o foco ao primeiro. Devolve true se não há erro. */
