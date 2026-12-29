@@ -96,3 +96,26 @@ test("FORM-29 de vários envios simultâneos do mesmo link, só um é gravado", 
   expect(results.sort()).toEqual([200, 410, 410, 410, 410, 410]);
   expect(await vault.ada.readFolder(folderId, vault.metadataKey)).toHaveLength(1);
 });
+
+test("FORM-40 se a resposta do servidor se perde, tentar de novo confirma sem repetir itens", async ({ browser }) => {
+  const folderId = await vault.ada.createFolder("Cliente Conexão");
+  const { link } = await publish(folderId, [accessBlock("Hospedagem")]);
+  const client = await (await browser.newContext()).newPage();
+  let lost = false;
+  await client.route("**/forms/public/submit.json", async (route) => {
+    if (lost) return route.continue();
+    lost = true;
+    await route.fetch(); // o servidor grava, mas o navegador não recebe a resposta
+    return route.abort("connectionreset");
+  });
+  await client.goto(link);
+  await client.getByLabel("Senha").fill("uma vez");
+  await client.getByRole("button", { name: "Enviar" }).click();
+  await client.getByRole("button", { name: "Tentar de novo" }).click();
+
+  await expect(client.getByRole("heading", { name: "Respostas recebidas" })).toBeVisible();
+  expect(await vault.ada.readFolder(folderId, vault.metadataKey)).toHaveLength(1);
+  await client.goto("about:blank");
+  await client.goto(link);
+  await expect(client.getByRole("main")).toHaveText("Este formulário já foi respondido");
+});

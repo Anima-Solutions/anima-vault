@@ -42,4 +42,66 @@ class FormLifecycleTest extends FormsTestCase
         }
         $this->assertNotSame($tokens[0], $tokens[1]);
     }
+
+    #[TestDox('FORM-11 o link vale 14 dias a partir da geração')]
+    public function testLinkExpiry(): void
+    {
+        $before = $this->at('+14 days')->subSeconds(1);
+        $form = $this->publish([$this->block('access', 'A')]);
+        $after = $this->at('+14 days')->addSeconds(1);
+
+        $expires = $this->fetchTable('Anima/Forms.Forms')->get($form['id'])->expires;
+        $this->assertTrue($expires->between($before, $after), (string)$expires);
+
+        $this->alterForm($form['id'], ['expires' => $this->at('+1 minute')]);
+        $this->postJson('/forms/public/open.json', ['token' => $form['token']]);
+        $this->assertSuccess();
+    }
+
+    #[TestDox('FORM-13 com o link ativo, mudar blocos, nome ou gerar outro link é recusado')]
+    public function testLockedForm(): void
+    {
+        $form = $this->publish([$this->block('access', 'A')], 'Original');
+        $before = $this->fetchTable('Anima/Forms.Forms')->get($form['id'])->toArray();
+        $this->logInAs($this->ada);
+
+        $this->putJson("/forms/{$form['id']}.json", ['name' => 'Outro', 'blocks' => [$this->block('access', 'B')]]);
+        $this->assertResponseCode(409);
+        $this->postJson("/forms/{$form['id']}/link.json");
+        $this->assertResponseCode(409);
+
+        $this->assertEquals($before, $this->fetchTable('Anima/Forms.Forms')->get($form['id'])->toArray());
+    }
+
+    #[TestDox('FORM-37 revogar invalida o link na hora e mostra o estado revogado')]
+    public function testRevoke(): void
+    {
+        $form = $this->publish([$this->block('access', 'A')]);
+        $submission = $this->submission($form);
+        $this->logInAs($this->ada);
+
+        $this->postJson("/forms/{$form['id']}/revoke.json");
+
+        $this->assertSuccess();
+        $this->assertSame('revoked', $this->_responseJsonBody->state);
+        $this->assertNull($this->_responseJsonBody->link);
+        $this->logOut();
+        $this->postJson('/forms/public/submit.json', $submission);
+        $this->assertResponseCode(410);
+        $this->assertSame([], $this->resources());
+    }
+
+    #[TestDox('FORM-37 só um link ativo pode ser revogado')]
+    public function testRevokeOnlyWaiting(): void
+    {
+        $form = $this->publish([$this->block('access', 'A')]);
+        $this->postJson('/forms/public/submit.json', $this->submission($form));
+        $this->assertSuccess();
+        $this->logInAs($this->ada);
+
+        $this->postJson("/forms/{$form['id']}/revoke.json");
+
+        $this->assertResponseCode(409);
+        $this->assertSame('submitted', $this->fetchTable('Anima/Forms.Forms')->get($form['id'])->state());
+    }
 }

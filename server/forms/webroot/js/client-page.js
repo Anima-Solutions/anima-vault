@@ -6,11 +6,23 @@ import { buildItems } from "./items.js";
 
 const MAX_REENCRYPTIONS = 3;
 
+const CLOSED = {
+  submitted: "Este formulário já foi respondido",
+  unavailable: "Este link não está mais disponível",
+};
+
 /**
  * Página do cliente. `api` é a função request de api.js.
  */
 export async function clientPage(root, { token, api }) {
-  const form = await api("POST", "/forms/public/open.json", { token });
+  let form;
+  try {
+    form = await api("POST", "/forms/public/open.json", { token });
+  } catch (error) {
+    if (error.status === 410) return showOnly(CLOSED[error.body.reason]);
+    return showOnly("Não foi possível abrir o formulário", "Verifique sua conexão e tente de novo.",
+      el("button", { type: "button", className: "primary", onclick: () => clientPage(root, { token, api }) }, "Tentar de novo"));
+  }
   // O relógio do cliente pode estar errado: a data vem do servidor, mais o tempo com a página aberta.
   const openedAt = performance.now();
   const serverNow = () => new Date(Date.parse(form.now) + performance.now() - openedAt);
@@ -34,11 +46,23 @@ export async function clientPage(root, { token, api }) {
     const values = Object.fromEntries(blocks.map(({ id, read }) => [id, read()]));
     if (!showErrors(validateAnswers(form.blocks, values))) return;
     submit.disabled = true;
-    await submitEncrypted(buildItems(form, values, serverNow()));
-    root.replaceChildren(
-      el("h1", {}, "Respostas recebidas"),
-      el("p", { className: "lead" }, "Tudo certo. Você já pode fechar esta página."),
-    );
+    submit.textContent = "Enviando…";
+    try {
+      await submitEncrypted(buildItems(form, values, serverNow()));
+      showOnly("Respostas recebidas", "Tudo certo. Você já pode fechar esta página.");
+    } catch (error) {
+      if (error.status === 410) return showOnly(CLOSED[error.body.reason]);
+      showStatus("Não foi possível enviar. Suas respostas continuam nesta página: verifique a conexão e tente de novo.");
+      submit.disabled = false;
+      submit.textContent = "Tentar de novo";
+    }
+  }
+
+  /** Troca a página inteira por uma mensagem: nenhuma resposta ou pergunta continua na tela. */
+  function showOnly(title, text, ...actions) {
+    const heading = el("h1", { tabIndex: -1 }, title);
+    root.replaceChildren(heading, text ? el("p", { className: "lead" }, text) : "", ...actions);
+    heading.focus();
   }
 
   /** Se as pessoas da pasta ou a chave de metadados mudaram, criptografa de novo para as atuais e reenvia. */

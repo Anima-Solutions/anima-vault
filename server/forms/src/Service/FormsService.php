@@ -93,6 +93,16 @@ class FormsService
     }
 
     /**
+     * @param \App\Utility\UserAccessControl $uac Pessoa
+     * @param string $id Formulário
+     * @return \Anima\Forms\Model\Entity\Form
+     */
+    public function revoke(UserAccessControl $uac, string $id): Form
+    {
+        return $this->transition($uac, $id, Form::WAITING, fn (Form $form) => ['revoked' => DateTime::now()]);
+    }
+
+    /**
      * Muda o formulário com a linha travada, só a partir do estado esperado.
      *
      * @param \App\Utility\UserAccessControl $uac Pessoa

@@ -88,3 +88,6 @@ fieldset.field > legend { margin-bottom: .375rem; font-size: .875rem; font-weigh
   font-weight: 400;
 }
 .option input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--primary); }
+fieldset.plain { min-width: 0; margin: 0; padding: 0; border: 0; }
+button.danger { border-color: var(--destructive); background: transparent; color: var(--destructive); }
+h1:focus { outline: none; }

@@ -91,3 +91,60 @@ test("FORM-31 se as pessoas da pasta mudaram, a página criptografa para a lista
     assert.equal((await decrypt(secrets[i].data, reader)).custom_fields[0].secret_value, "Loja");
   }
 });
+
+/** Abre com o servidor recusando a abertura. */
+async function openClosed(error) {
+  const main = root();
+  await clientPage(main, { token: "t", api: async () => { throw error; } });
+  return main;
+}
+
+test("FORM-28 link vencido ou revogado mostra somente a mensagem de indisponível", async () => {
+  const main = await openClosed(new ApiError(410, { reason: "unavailable" }));
+  assert.equal(main.textContent, "Este link não está mais disponível");
+});
+
+test("FORM-28 um link revogado durante o preenchimento mostra somente a mensagem de indisponível", async () => {
+  const { main } = await open([block("short_text", "Empresa")], () => { throw new ApiError(410, { reason: "unavailable" }); });
+  type(labelled(main, "Empresa"), "Loja");
+  button(main, "Enviar").click();
+  await until(() => !main.querySelector("form"));
+  assert.equal(main.textContent, "Este link não está mais disponível");
+});
+
+test("FORM-41 link já respondido mostra somente que já foi respondido", async () => {
+  const main = await openClosed(new ApiError(410, { reason: "submitted" }));
+  assert.equal(main.textContent, "Este formulário já foi respondido");
+});
+
+test("FORM-17 depois do envio a página mostra somente a confirmação, sem respostas nem perguntas", async () => {
+  const { main, sent } = await open([block("short_text", "Empresa"), block("access", "Hospedagem")]);
+  type(labelled(main, "Empresa"), "Loja da Ana");
+  type(labelled(main, "Senha"), "segredo");
+  button(main, "Enviar").click();
+  await until(() => sent.length === 1 && !main.querySelector("form"));
+
+  assert.equal(main.textContent, "Respostas recebidasTudo certo. Você já pode fechar esta página.");
+  assert.equal(main.querySelectorAll("input, textarea").length, 0);
+});
+
+for (const [cause, failure] of [["rede", new TypeError("Failed to fetch")], ["erro do servidor", new ApiError(503, null)]]) {
+  test(`FORM-19 falha por ${cause} mantém as respostas na tela e deixa tentar de novo`, async () => {
+    const { main, sent } = await open([block("short_text", "Empresa"), block("password", "PIN")], (attempt) => {
+      if (attempt === 1) throw failure;
+      return null;
+    });
+    type(labelled(main, "Empresa"), "Loja");
+    type(labelled(main, "PIN"), "1234");
+    button(main, "Enviar").click();
+    await until(() => main.textContent.includes("Não foi possível enviar"));
+    assert.equal(labelled(main, "Empresa").value, "Loja");
+    assert.equal(labelled(main, "PIN").value, "1234");
+
+    button(main, "Tentar de novo").click();
+    await until(() => main.textContent.includes("Respostas recebidas"));
+    assert.equal(sent.length, 2);
+    // FORM-40: a repetição leva o mesmo identificador, e o servidor reconhece o que já gravou.
+    assert.equal(sent[0].submission_id, sent[1].submission_id);
+  });
+}

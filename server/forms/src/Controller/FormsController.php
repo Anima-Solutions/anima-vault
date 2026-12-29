@@ -77,6 +77,16 @@ class FormsController extends AppController
     }
 
     /**
+     * @param string $id Formulário
+     * @return void
+     */
+    public function revoke(string $id): void
+    {
+        $this->assertJson();
+        $this->respond((new FormsService())->revoke($this->User->getAccessControl(), $id));
+    }
+
+    /**
      * @param \Anima\Forms\Model\Entity\Form $form Formulário
      * @return void
      */

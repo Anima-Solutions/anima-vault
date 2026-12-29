@@ -227,4 +227,51 @@ class SubmissionIntegrityTest extends FormsTestCase
             $this->assertResponseCode(410);
         }
     }
+
+    #[TestDox('FORM-28 link vencido ou revogado: abertura e envio recebem 410, sem dizer o motivo')]
+    public function testClosedLink(): void
+    {
+        foreach (['expires' => $this->at('-1 second'), 'revoked' => $this->at('now')] as $field => $value) {
+            $form = $this->publish([$this->block('access', 'A')]);
+            $submission = $this->submission($form);
+            $this->alterForm($form['id'], [$field => $value]);
+            foreach (['open' => ['token' => $form['token']], 'submit' => $submission] as $action => $body) {
+                $this->postJson("/forms/public/$action.json", $body);
+                $this->assertResponseCode(410, "$field $action");
+                $this->assertEquals((object)['reason' => 'unavailable'], $this->_responseJsonBody);
+            }
+        }
+        $this->assertSame([], $this->resources());
+    }
+
+    #[TestDox('FORM-40 repetir um envio já gravado responde sucesso sem criar itens repetidos')]
+    public function testRepeatedSubmission(): void
+    {
+        $form = $this->publish([$this->block('access', 'A'), $this->block('short_text', 'Empresa')]);
+        $submission = $this->submission($form);
+        $this->postJson('/forms/public/submit.json', $submission);
+        $this->assertSuccess();
+        $before = $this->resources();
+
+        // Mesmo com o prazo encerrado entre as duas tentativas.
+        $this->alterForm($form['id'], ['expires' => $this->at('-1 second')]);
+        $this->postJson('/forms/public/submit.json', $submission);
+
+        $this->assertSuccess();
+        $this->assertNull($this->_responseJsonBody);
+        $this->assertEquals($before, $this->resources());
+    }
+
+    #[TestDox('FORM-41 abrir um link já respondido devolve só o motivo')]
+    public function testOpenSubmitted(): void
+    {
+        $form = $this->publish([$this->block('access', 'A')]);
+        $this->postJson('/forms/public/submit.json', $this->submission($form));
+        $this->assertSuccess();
+
+        $this->postJson('/forms/public/open.json', ['token' => $form['token']]);
+
+        $this->assertResponseCode(410);
+        $this->assertEquals((object)['reason' => 'submitted'], $this->_responseJsonBody);
+    }
 }
