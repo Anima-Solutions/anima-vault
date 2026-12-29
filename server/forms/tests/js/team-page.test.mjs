@@ -215,3 +215,16 @@ test("FORM-42 Duplicar pede a pasta e abre o rascunho criado nela", async () => 
 
   assert.deepEqual(calls.find(({ method }) => method === "POST"), { method: "POST", path: "/forms/f1/duplicate.json", data: { folder_id: "p2" } });
 });
+
+test("FORM-10 um clique duplo em Gerar link cria um único formulário e um único link", async () => {
+  const main = root();
+  const { api, calls, saved } = server();
+  await teamPage(main, { api });
+  button(main, "Acesso").click();
+  type(labelled(main, "Nome do acesso"), "Hospedagem");
+  const generate = button(main, "Gerar link");
+  generate.click();
+  generate.click();
+  await until(() => saved()?.state === "waiting");
+  assert.deepEqual(calls.filter(({ method }) => method === "POST").map(({ path }) => path), ["/forms.json", "/forms/form-1/link.json"]);
+});

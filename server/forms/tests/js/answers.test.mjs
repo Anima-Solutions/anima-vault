@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { validateAnswers } from "../../webroot/js/answers.js";
+import { parseNumber, validateAnswers } from "../../webroot/js/answers.js";
 import { buildItems } from "../../webroot/js/items.js";
 import { block } from "./fixtures.mjs";
 
@@ -31,7 +31,8 @@ test("FORM-18 um valor inválido para o tipo do bloco é indicado no campo", () 
     ["url", "sem ponto", false], ["url", "ftp://exemplo.com", false], ["url", "javascript:alert(1)", false],
     ["url", "exemplo.com/painel", true], ["url", "https://exemplo.com", true],
     ["number", "doze", false], ["number", "1,2,3", false], ["number", "12345678901234567890", false],
-    ["number", "1.234,56", true], ["number", "-7", true],
+    ["number", "1.234,56", true], ["number", "-7", true], ["number", "1.5,3", false], ["number", "1.50.000", false],
+    ["url", `loja.com/${"a".repeat(1007)}`, true], ["url", `loja.com/${"a".repeat(1008)}`, false],
     ["choice", "C", false], ["choice", "B", true],
     ["short_text", "a".repeat(256), false], ["short_text", "a".repeat(255), true],
     ["long_text", "a".repeat(10001), false], ["password", "a".repeat(4097), false],
@@ -83,4 +84,15 @@ test("FORM-26 as respostas fora dos Acessos viram um item só, com uma pergunta 
   assert.deepEqual(metadata.custom_fields.map(({ id }) => id), secret.custom_fields.map(({ id }) => id));
   assert.equal(new Set(metadata.custom_fields.map(({ id }) => id)).size, 7);
   assert.ok(!JSON.stringify(metadata).includes("Loja"));
+});
+
+test("FORM-18 o limite do endereço de um Acesso conta o https:// que será gravado", () => {
+  const hosting = block("access", "Hospedagem");
+  assert.deepEqual(check(hosting, access({ url: `loja.com/${"a".repeat(1007)}` })), {});
+  assert.deepEqual(check(hosting, access({ url: `loja.com/${"a".repeat(1008)}` })), { [`${hosting.id}.url`]: "Use no máximo 1024 caracteres." });
+});
+
+test("FORM-26 um número com ponto de milhar é gravado com o valor inteiro", () => {
+  const typed = ["1.500", "10.000", "-1.234.567", "1.500,00", "1.5", "0.500", "1500", "2,5"];
+  assert.deepEqual(typed.map(parseNumber), [1500, 10000, -1234567, 1500, 1.5, 0.5, 1500, 2.5]);
 });

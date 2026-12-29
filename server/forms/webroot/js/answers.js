@@ -45,7 +45,8 @@ export function parseUrl(text) {
 
 /** Número digitado no padrão brasileiro (1.234,56) ou com ponto decimal; nulo se não puder ser guardado sem perda. */
 export function parseNumber(text) {
-  const normal = text.includes(",") ? text.replaceAll(".", "").replace(",", ".") : text;
+  const grouped = /^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(text); // 1.500 é mil e quinhentos; 1.5 e 0.500 são decimais
+  const normal = (grouped ? text.replaceAll(".", "") : text).replace(",", ".");
   if (!/^[+-]?\d+(\.\d+)?$/.test(normal)) return null;
   const digits = normal.replace(/\D/g, "").replace(/^0+/, "");
   return digits.length <= 15 ? Number(normal) : null;
@@ -55,17 +56,25 @@ function validateAccess(block, value, errors) {
   for (const [name, limit] of Object.entries(ACCESS_LIMITS)) {
     if (value[name].length > limit) errors[`${block.id}.${name}`] = tooLong(limit);
   }
-  if (value.url && !parseUrl(value.url)) errors[`${block.id}.url`] = "Digite um endereço válido, como https://exemplo.com.";
+  const urlError = value.url && checkUrl(value.url, ACCESS_LIMITS.url);
+  if (urlError) errors[`${block.id}.url`] = urlError;
   if (block.required && !value.password) errors[`${block.id}.password`] = REQUIRED;
 }
 
 function checkAnswer({ type, required, options }, value) {
   if (!isAnswered(value)) return required ? REQUIRED : null;
   if (value.length > LIMITS[type]) return tooLong(LIMITS[type]);
-  if (type === "url" && !parseUrl(value)) return "Digite um endereço válido, como https://exemplo.com.";
+  if (type === "url") return checkUrl(value, LIMITS.url);
   if (type === "number" && parseNumber(value) === null) return "Digite um número válido, com até 15 dígitos.";
   if (type === "choice" && !options.includes(value)) return "Escolha uma das opções.";
   return null;
+}
+
+/** O limite vale para o endereço que será gravado, já com o protocolo. */
+function checkUrl(text, limit) {
+  const url = parseUrl(text);
+  if (!url) return "Digite um endereço válido, como https://exemplo.com.";
+  return url.length > limit ? tooLong(limit) : null;
 }
 
 function tooLong(limit) {

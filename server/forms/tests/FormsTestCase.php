@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Anima\Forms\Test;
 
+use Anima\Forms\Service\RequestLimiter;
 use App\Model\Entity\Group;
 use App\Model\Entity\Permission;
 use App\Model\Entity\User;
@@ -57,7 +58,8 @@ abstract class FormsTestCase extends AppIntegrationTestCase
         ) {
             $this->enableFeaturePlugin($plugin);
         }
-        Cache::clear('default'); // contadores do limite de requisições
+        (new RequestLimiter())->reset();
+        Cache::clear('default'); // o banco volta ao início a cada teste, e o cache de ações do Passbolt também precisa
         // Como em produção: cada segredo precisa estar criptografado para a pessoa certa.
         Configure::write('passbolt.security.secrets.validateRecipient', true);
 

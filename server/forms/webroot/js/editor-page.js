@@ -122,12 +122,16 @@ export function editorPage(root, { api, folders, form }) {
     block.type === "heading" ? null : el("label", { className: "option" }, required, "Obrigatória"));
   }
 
+  let running = false;
+
   function card(id) {
     return root.querySelector(`[data-block="${id}"]`);
   }
 
   /** Faz a chamada e mostra na tela o resultado ou o motivo da recusa, sem perder o que foi digitado. */
   async function run(action, done) {
+    if (running) return; // um clique duplo criaria dois formulários, cada um com seu link
+    running = true;
     status.textContent = "";
     status.classList.remove("error");
     try {
@@ -137,6 +141,8 @@ export function editorPage(root, { api, folders, form }) {
     } catch (error) {
       status.classList.add("error");
       status.textContent = error.status ? error.message : "Sem conexão com o Vault. Tente de novo.";
+    } finally {
+      running = false;
     }
   }
 

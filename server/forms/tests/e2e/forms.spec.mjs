@@ -187,6 +187,12 @@ test("FORM-38 as páginas públicas respondem 429 depois de 30 requisições por
   expect(await status(request.get("/auth/login"))).toBe(200);
 });
 
+test("FORM-38 requisições simultâneas do mesmo IP também param em 30", async ({ request }) => {
+  const responses = await Promise.all(Array.from({ length: 80 }, () => request.get("/forms/r")));
+  expect(responses.filter((response) => response.status() === 200)).toHaveLength(30);
+  expect(responses.filter((response) => response.status() === 429)).toHaveLength(50);
+});
+
 const LONG = "Painel-administrativo-com-um-nome-muito-comprido-e-sem-nenhum-espaço-para-quebrar-a-linha";
 const everyBlock = () => ["access", "short_text", "long_text", "password", "url", "number", "yes_no", "choice", "heading"]
   .map((type) => ({

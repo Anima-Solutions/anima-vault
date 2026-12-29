@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Anima\Forms;
 
+use Anima\Forms\Service\RequestLimiter;
 use App\Middleware\HttpProxyMiddleware;
 use Cake\Core\BasePlugin;
 use Cake\Core\Configure;
@@ -63,7 +64,7 @@ class FormsPlugin extends BasePlugin
         return new RateLimitMiddleware([
             'limit' => 30,
             'window' => 60,
-            'strategy' => RateLimitMiddleware::STRATEGY_FIXED_WINDOW,
+            'strategyClass' => RequestLimiter::class,
             'ipHeader' => $behindProxy ? ['X-Real-IP', 'remote_addr'] : 'remote_addr',
             'headers' => false,
             'message' => 'Muitas requisições. Tente de novo em um minuto.',
