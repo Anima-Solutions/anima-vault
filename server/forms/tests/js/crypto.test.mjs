@@ -59,7 +59,7 @@ test("FORM-25 o Acesso leva nome do bloco, URL, usuário, senha e observação, 
 });
 
 test("FORM-25 campos vazios do Acesso são omitidos e a senha vazia vira texto vazio", () => {
-  const [item] = buildItems({ blocks: [access] }, { [access.id]: { url: "", username: "ana", password: "", note: "" } });
+  const [item] = buildItems({ blocks: [access] }, { [access.id]: { url: "", username: "ana", password: "", note: "" } }, new Date());
 
   assert.deepEqual(item.metadata, { object_type: "PASSBOLT_RESOURCE_METADATA", name: "Hospedagem", username: "ana" });
   assert.deepEqual(item.secret, { object_type: "PASSBOLT_SECRET_DATA", password: "" });

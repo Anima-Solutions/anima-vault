@@ -11,14 +11,40 @@ export function el(tag, props = {}, ...children) {
 }
 
 let lastId = 0;
+export const newId = () => `campo-${++lastId}`;
 
-/** Rótulo, campo e ajuda ligados entre si para leitores de tela. */
+const requiredMark = (required) => (required ? el("span", { className: "required" }, " (obrigatório)") : null);
+
+/** Rótulo, ajuda, campo e erro ligados entre si para leitores de tela. `showError("")` limpa o erro. */
 export function field(label, input, { help = "", required = false } = {}) {
-  input.id ||= `campo-${++lastId}`;
-  const helpNode = help ? el("p", { className: "help", id: `${input.id}-ajuda` }, help) : null;
-  if (helpNode) input.setAttribute("aria-describedby", helpNode.id);
-  return el("div", { className: "field" },
-    el("label", { htmlFor: input.id }, label, required ? el("span", { className: "required" }, " (obrigatório)") : null),
-    helpNode,
-    input);
+  input.id ||= newId();
+  return describe(input, help, (helpNode, error) => el("div", { className: "field" },
+    el("label", { htmlFor: input.id }, label, requiredMark(required)), helpNode, input, error), () => input);
+}
+
+/** Grupo de campos com um título: Acesso, sim/não e escolha única. */
+export function group(label, children, { help = "", required = false, className = "field" } = {}) {
+  const node = el("fieldset", { className });
+  return describe(node, help, (helpNode, error) => {
+    node.append(el("legend", {}, label, requiredMark(required)), ...[helpNode].filter(Boolean), ...children, error);
+    return node;
+  }, () => node.querySelector("input"));
+}
+
+function describe(target, help, build, focusTarget) {
+  const id = newId();
+  const helpNode = help ? el("p", { className: "help", id: `${id}-ajuda` }, help) : null;
+  const error = el("p", { className: "error", id: `${id}-erro`, hidden: true });
+  const node = build(helpNode, error);
+  target.setAttribute("aria-describedby", [helpNode?.id, error.id].filter(Boolean).join(" "));
+  return {
+    node,
+    focus: () => focusTarget().focus(),
+    showError(message) {
+      error.textContent = message;
+      error.hidden = !message;
+      if (message) target.setAttribute("aria-invalid", "true");
+      else target.removeAttribute("aria-invalid");
+    },
+  };
 }

@@ -118,6 +118,45 @@ class SubmissionTest extends FormsTestCase
         $this->assertEqualsCanonicalizing(['Hospedagem', 'Instagram'], $names);
     }
 
+    #[TestDox('FORM-26 as respostas fora dos Acessos entram em um único item de campos personalizados')]
+    public function testAnswersItem(): void
+    {
+        $form = $this->publish([
+            $this->block('access', 'Hospedagem'), $this->block('short_text', 'Empresa'), $this->block('number', 'Verba'),
+        ]);
+        $submission = $this->submission($form);
+
+        $this->postJson('/forms/public/submit.json', $submission);
+
+        $this->assertSuccess();
+        $slugs = [];
+        foreach ($this->resources() as $resource) {
+            $type = $this->fetchTable('Passbolt/ResourceTypes.ResourceTypes')->get($resource->resource_type_id);
+            $slugs[$type->slug] = $resource->metadata;
+        }
+        $this->assertCount(2, $this->resources());
+        $this->assertSame($submission['items'][1]['metadata'], $slugs['v5-custom-fields']);
+        $this->assertSame($submission['items'][0]['metadata'], $slugs['v5-default']);
+    }
+
+    #[TestDox('FORM-07 o servidor recusa um envio sem o item de um bloco obrigatório')]
+    public function testMissingRequiredItem(): void
+    {
+        $required = ['required' => true];
+        foreach ([['access', 'Hospedagem'], ['short_text', 'Empresa']] as $missing => [$type, $label]) {
+            $form = $this->publish([
+                $this->block('access', 'Hospedagem', $required), $this->block('short_text', 'Empresa', $required),
+            ]);
+            $submission = $this->submission($form);
+            array_splice($submission['items'], $missing, 1);
+
+            $this->postJson('/forms/public/submit.json', $submission);
+
+            $this->assertResponseCode(400, $label);
+            $this->assertSame([], $this->resources());
+        }
+    }
+
     /**
      * @param string $acoId Pasta ou item
      * @return array<string, int> Permissão por pessoa ou grupo

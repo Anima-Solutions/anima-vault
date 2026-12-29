@@ -1,5 +1,8 @@
-import { el, field } from "./dom.js";
+import { el, field, group } from "./dom.js";
+import { BLOCK_TYPES } from "./blocks.js";
 import { addBlock, updateBlock } from "./editor.js";
+
+const LABELS = { access: "Nome do acesso", heading: "Título" };
 
 /** Área da equipe: monta o formulário e gera o link. `api` é a função request de api.js. */
 export async function teamPage(root, { api }) {
@@ -15,24 +18,33 @@ export async function teamPage(root, { api }) {
 
     root.replaceChildren(
       el("h1", {}, "Novo formulário"),
-      field("Pasta do cliente", folder),
-      field("Nome do formulário", name),
+      field("Pasta do cliente", folder).node,
+      field("Nome do formulário", name).node,
       el("div", { className: "blocks" }, form.blocks.map(blockCard)),
+      group("Adicionar bloco", [el("div", { className: "actions" }, BLOCK_TYPES.map(({ type, name }) =>
+        el("button", { type: "button", onclick: () => { form.blocks = addBlock(form.blocks, type); render(); } }, name)))]).node,
       el("div", { className: "actions" },
-        el("button", { type: "button", onclick: () => { form.blocks = addBlock(form.blocks, "access"); render(); } },
-          "Adicionar Acesso"),
         el("button", { type: "button", onclick: save }, "Salvar rascunho"),
         el("button", { type: "button", className: "primary", onclick: generateLink }, "Gerar link")),
-      form.link ? field("Link para o cliente", el("input", { type: "text", readOnly: true, value: form.link })) : "",
+      form.link ? field("Link para o cliente", el("input", { type: "text", readOnly: true, value: form.link })).node : "",
     );
   }
 
   function blockCard(block) {
-    const label = el("input", {
-      type: "text", maxLength: 255, value: block.label,
-      oninput: () => { form.blocks = updateBlock(form.blocks, block.id, { label: label.value }); },
+    const change = (changes) => { form.blocks = updateBlock(form.blocks, block.id, changes); };
+    const label = el("input", { type: "text", maxLength: 255, value: block.label, oninput: () => change({ label: label.value }) });
+    const help = el("textarea", { rows: 2, maxLength: 1000, value: block.help, oninput: () => change({ help: help.value }) });
+    const required = el("input", { type: "checkbox", checked: block.required, onchange: () => change({ required: required.checked }) });
+    const options = el("textarea", {
+      rows: 4, value: block.options?.join("\n"), oninput: () => change({ options: options.value.split("\n") }),
     });
-    return el("section", { className: "card" }, field("Nome do acesso", label));
+    const { name } = BLOCK_TYPES.find(({ type }) => type === block.type);
+    return el("section", { className: "card", ariaLabel: name },
+      el("h2", {}, name),
+      field(LABELS[block.type] ?? "Pergunta", label).node,
+      field(block.type === "heading" ? "Instrução" : "Ajuda", help).node,
+      block.type === "choice" ? field("Opções, uma por linha", options).node : null,
+      block.type === "heading" ? null : el("label", { className: "option" }, required, "Obrigatória"));
   }
 
   async function save() {

@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { validateAnswers } from "../../webroot/js/answers.js";
+import { buildItems } from "../../webroot/js/items.js";
+import { block } from "./fixtures.mjs";
+
+const access = (values = {}) => ({ url: "", username: "", password: "", note: "", ...values });
+const check = (target, value) => {
+  const other = block("short_text", "Outra");
+  return validateAnswers([target, other], { [target.id]: value, [other.id]: "ok" });
+};
+
+test("FORM-07 uma pergunta obrigatória sem resposta é recusada, em todos os tipos", () => {
+  for (const type of ["short_text", "long_text", "password", "url", "number", "yes_no", "choice"]) {
+    const question = block(type, "Pergunta", { required: true, options: ["A"] });
+    const empty = ["yes_no", "choice"].includes(type) ? null : "";
+    assert.deepEqual(check(question, empty), { [question.id]: "Preencha este campo." }, type);
+    assert.deepEqual(check({ ...question, required: false }, empty), {}, type);
+  }
+  const required = block("access", "Hospedagem", { required: true });
+  assert.deepEqual(check(required, access({ username: "ana" })), { [`${required.id}.password`]: "Preencha este campo." });
+  assert.deepEqual(check(required, access({ password: "x" })), {});
+});
+
+test("FORM-07 responder Não a um sim/não obrigatório conta como resposta", () => {
+  assert.deepEqual(check(block("yes_no", "Tem domínio?", { required: true }), false), {});
+});
+
+test("FORM-18 um valor inválido para o tipo do bloco é indicado no campo", () => {
+  const cases = [
+    ["url", "sem ponto", false], ["url", "ftp://exemplo.com", false], ["url", "javascript:alert(1)", false],
+    ["url", "exemplo.com/painel", true], ["url", "https://exemplo.com", true],
+    ["number", "doze", false], ["number", "1,2,3", false], ["number", "12345678901234567890", false],
+    ["number", "1.234,56", true], ["number", "-7", true],
+    ["choice", "C", false], ["choice", "B", true],
+    ["short_text", "a".repeat(256), false], ["short_text", "a".repeat(255), true],
+    ["long_text", "a".repeat(10001), false], ["password", "a".repeat(4097), false],
+  ];
+  for (const [type, value, valid] of cases) {
+    const question = block(type, "Pergunta", { options: ["A", "B"] });
+    assert.deepEqual(Object.keys(check(question, value)), valid ? [] : [question.id], `${type}: ${value.slice(0, 20)}`);
+  }
+  const target = block("access", "Hospedagem");
+  assert.deepEqual(Object.keys(check(target, access({ url: "nada" }))), [`${target.id}.url`]);
+});
+
+test("FORM-18 respostas que somam mais de 50000 caracteres são recusadas antes do envio", () => {
+  const blocks = Array.from({ length: 6 }, () => block("long_text", "Texto"));
+  const fill = (length) => Object.fromEntries(blocks.map(({ id }) => [id, "a".repeat(length)]));
+  assert.match(validateAnswers(blocks, fill(8334))[""], /50000/);
+  assert.deepEqual(validateAnswers(blocks, fill(8333)), {});
+});
+
+test("FORM-18 um formulário opcional todo vazio não é enviado", () => {
+  const question = block("short_text", "Pergunta");
+  assert.deepEqual(validateAnswers([question], { [question.id]: "" }), { "": "Preencha ao menos uma resposta." });
+});
+
+test("FORM-26 as respostas fora dos Acessos viram um item só, com uma pergunta por campo", () => {
+  const blocks = [
+    block("short_text", "Empresa"), block("long_text", "Briefing"), block("password", "PIN"), block("url", "Site"),
+    block("number", "Verba"), block("yes_no", "Tem blog?"), block("choice", "Plano", { options: ["A", "B"] }),
+    block("heading", "Dados"), block("access", "Hospedagem"), block("short_text", "Sem resposta"),
+  ];
+  const [company, brief, pin, site, budget, blog, plan, heading, hosting, empty] = blocks.map(({ id }) => id);
+  const items = buildItems({ name: "Site novo", blocks }, {
+    [company]: "Loja", [brief]: "Linha 1\nLinha 2", [pin]: "1234", [site]: "loja.com", [budget]: "1.500,50",
+    [blog]: false, [plan]: "B", [heading]: null, [hosting]: access({ password: "x" }), [empty]: "",
+  }, new Date("2026-12-30T01:30:00Z"));
+
+  assert.deepEqual(items.map(({ block_id, use }) => [block_id, use]), [[hosting, "access"], [null, "answers"]]);
+  const { metadata, secret } = items[1];
+  // 01:30 UTC ainda é dia 29 em São Paulo.
+  assert.equal(metadata.name, "Formulário: Site novo - 29/12/2026");
+  assert.deepEqual(metadata.custom_fields.map(({ type, metadata_key }) => [type, metadata_key]), [
+    ["text", "Empresa"], ["text", "Briefing"], ["password", "PIN"], ["uri", "Site"],
+    ["number", "Verba"], ["boolean", "Tem blog?"], ["text", "Plano"],
+  ]);
+  assert.deepEqual(secret.custom_fields.map(({ type, secret_value }) => [type, secret_value]), [
+    ["text", "Loja"], ["text", "Linha 1\nLinha 2"], ["password", "1234"], ["uri", "https://loja.com"],
+    ["number", 1500.5], ["boolean", false], ["text", "B"],
+  ]);
+  assert.deepEqual(metadata.custom_fields.map(({ id }) => id), secret.custom_fields.map(({ id }) => id));
+  assert.equal(new Set(metadata.custom_fields.map(({ id }) => id)).size, 7);
+  assert.ok(!JSON.stringify(metadata).includes("Loja"));
+});

@@ -78,7 +78,11 @@ class EncryptionContext
     {
         $needed = [];
         foreach ($blocks as $block) {
-            $needed[BlocksValidator::ACCESS] = ResourceType::SLUG_V5_DEFAULT;
+            if ($block['type'] === BlocksValidator::ACCESS) {
+                $needed['access'] = ResourceType::SLUG_V5_DEFAULT;
+            } elseif (BlocksValidator::isAnswer($block)) {
+                $needed['answers'] = ResourceType::SLUG_V5_CUSTOM_FIELD_STANDALONE;
+            }
         }
         $types = [];
         foreach ($needed as $use => $slug) {

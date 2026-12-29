@@ -1,55 +1,57 @@
-import { el, field } from "./dom.js";
-import { buildItems } from "./items.js";
+import { validateAnswers } from "./answers.js";
 import { encryptItems } from "./crypto.js";
+import { el } from "./dom.js";
+import { renderBlock } from "./fields.js";
+import { buildItems } from "./items.js";
 
 /**
  * Página do cliente. `api` é a função request de api.js.
  */
 export async function clientPage(root, { token, api }) {
   const form = await api("POST", "/forms/public/open.json", { token });
-  const blocks = form.blocks.map((block) => ({ block, ...accessBlock(block) }));
+  // O relógio do cliente pode estar errado: a data vem do servidor, mais o tempo com a página aberta.
+  const openedAt = performance.now();
+  const serverNow = () => new Date(Date.parse(form.now) + performance.now() - openedAt);
+
+  const blocks = form.blocks.map((block) => ({ id: block.id, ...renderBlock(block) }));
+  const fields = Object.assign({}, ...blocks.map((block) => block.fields));
+  const status = el("p", { className: "error", role: "alert", hidden: true });
   const submit = el("button", { type: "submit", className: "primary" }, "Enviar");
 
   root.replaceChildren(
     el("h1", {}, form.name),
     el("p", { className: "lead" }, "As respostas são criptografadas neste navegador antes do envio."),
-    el("form", { noValidate: true, onsubmit: send }, blocks.map(({ node }) => node), submit),
+    el("form", { noValidate: true, onsubmit: send }, blocks.map(({ node }) => node), status, submit),
   );
 
   async function send(event) {
     event.preventDefault();
+    const values = Object.fromEntries(blocks.map(({ id, read }) => [id, read()]));
+    if (!showErrors(validateAnswers(form.blocks, values))) return;
     submit.disabled = true;
-    const values = Object.fromEntries(blocks.map(({ block, read }) => [block.id, read()]));
     await api("POST", "/forms/public/submit.json", {
       token,
       submission_id: crypto.randomUUID(),
       metadata_key_id: form.metadata_key.id,
-      items: await encryptItems(buildItems(form, values), form),
+      items: await encryptItems(buildItems(form, values, serverNow()), form),
     });
     root.replaceChildren(
       el("h1", {}, "Respostas recebidas"),
       el("p", { className: "lead" }, "Tudo certo. Você já pode fechar esta página."),
     );
   }
-}
 
-function accessBlock(block) {
-  const inputs = {
-    url: el("input", { type: "url", maxLength: 1024, autocomplete: "off", placeholder: "https://" }),
-    username: el("input", { type: "text", maxLength: 255, autocomplete: "off" }),
-    password: el("input", { type: "password", maxLength: 4096, autocomplete: "new-password" }),
-    note: el("textarea", { rows: 2, maxLength: 10000 }),
-  };
-  const node = el("fieldset", { className: "card" },
-    el("legend", {}, block.label, block.required ? el("span", { className: "required" }, " (obrigatório)") : null),
-    block.help ? el("p", { className: "help" }, block.help) : null,
-    field("Endereço (URL)", inputs.url),
-    field("Usuário ou e-mail", inputs.username),
-    field("Senha", inputs.password),
-    field("Observação", inputs.note));
-  return {
-    node,
-    read: () => Object.fromEntries(Object.entries(inputs).map(([name, input]) =>
-      [name, name === "password" ? input.value : input.value.trim()])),
-  };
+  /** Mostra os erros nos campos e leva o foco ao primeiro. Devolve true se não há erro. */
+  function showErrors(errors) {
+    for (const [key, control] of Object.entries(fields)) control.showError(errors[key] ?? "");
+    const invalid = Object.keys(fields).filter((key) => errors[key]);
+    showStatus(errors[""] ?? (invalid.length ? "Confira os campos indicados." : ""));
+    if (invalid.length) fields[invalid[0]].focus();
+    return Object.keys(errors).length === 0;
+  }
+
+  function showStatus(message) {
+    status.textContent = message;
+    status.hidden = !message;
+  }
 }

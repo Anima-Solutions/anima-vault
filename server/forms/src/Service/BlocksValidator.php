@@ -12,7 +12,13 @@ use Cake\Validation\Validation;
 class BlocksValidator
 {
     public const ACCESS = 'access';
-    public const TYPES = [self::ACCESS];
+    public const CHOICE = 'choice';
+    public const HEADING = 'heading';
+    // Os tipos restantes viram campos do item de respostas (FORM-26).
+    public const TYPES = [
+        self::ACCESS, 'short_text', 'long_text', 'password', 'url', 'number', 'yes_no', self::CHOICE, self::HEADING,
+    ];
+    private const MAX_OPTIONS = 20;
 
     /**
      * @param mixed $blocks Lista recebida
@@ -34,16 +40,42 @@ class BlocksValidator
             if (!in_array($block['type'] ?? null, self::TYPES, true)) {
                 throw new BadRequestException('Um bloco tem tipo desconhecido.');
             }
-            $clean[] = [
+            $entry = [
                 'id' => $id,
                 'type' => $block['type'],
                 'label' => $this->text($block['label'] ?? '', 255),
                 'help' => $this->text($block['help'] ?? '', 1000),
-                'required' => ($block['required'] ?? false) === true,
+                'required' => $block['type'] !== self::HEADING && ($block['required'] ?? false) === true,
             ];
+            if ($block['type'] === self::CHOICE) {
+                $entry['options'] = $this->options($block['options'] ?? []);
+            }
+            $clean[] = $entry;
         }
 
         return $clean;
+    }
+
+    /**
+     * @param array $block Bloco conferido
+     * @return bool Se a resposta vai para o item de respostas, e não para um item próprio
+     */
+    public static function isAnswer(array $block): bool
+    {
+        return !in_array($block['type'], [self::ACCESS, self::HEADING], true);
+    }
+
+    /**
+     * @param mixed $options Opções recebidas
+     * @return array<string>
+     */
+    private function options(mixed $options): array
+    {
+        if (!is_array($options) || !array_is_list($options) || count($options) > self::MAX_OPTIONS) {
+            throw new BadRequestException('Uma pergunta aceita no máximo ' . self::MAX_OPTIONS . ' opções.');
+        }
+
+        return array_map(fn (mixed $option): string => $this->text($option, 255), $options);
     }
 
     /**

@@ -145,20 +145,26 @@ class SubmissionService
         if (!is_array($items) || !array_is_list($items) || $items === []) {
             throw new BadRequestException('O envio não tem respostas.');
         }
-        $accesses = [];
+        // Itens possíveis e se são obrigatórios. A chave vazia é o item único com as respostas fora dos Acessos.
+        $allowed = [];
         foreach ($form->blocks as $block) {
             if ($block['type'] === BlocksValidator::ACCESS) {
-                $accesses[$block['id']] = $block['required'];
+                $allowed[$block['id']] = $block['required'];
+            } elseif (BlocksValidator::isAnswer($block)) {
+                $allowed[''] = ($allowed[''] ?? false) || $block['required'];
             }
         }
         $seen = [];
         foreach ($items as $item) {
             $this->assertKeys($item, ['block_id', 'metadata', 'secrets']);
-            $use = $item['block_id'];
-            if (!is_string($use) || !isset($accesses[$use]) || isset($seen[$use])) {
+            $blockId = $item['block_id'];
+            if (!is_string($blockId) && $blockId !== null) {
+                throw new BadRequestException('O envio é inválido.');
+            }
+            if ($blockId === '' || !isset($allowed[(string)$blockId]) || isset($seen[(string)$blockId])) {
                 throw new BadRequestException('O envio não corresponde ao formulário.');
             }
-            $seen[$use] = true;
+            $seen[(string)$blockId] = true;
             $this->assertMessage($item['metadata']);
             if (!is_array($item['secrets']) || !array_is_list($item['secrets'])) {
                 throw new BadRequestException('O envio é inválido.');
@@ -168,8 +174,8 @@ class SubmissionService
                 $this->assertMessage($secret['data']);
             }
         }
-        if (array_diff_key(array_filter($accesses), $seen) !== []) {
-            throw new BadRequestException('Falta um acesso obrigatório.');
+        if (array_diff_key(array_filter($allowed), $seen) !== []) {
+            throw new BadRequestException('Falta uma resposta obrigatória.');
         }
 
         return $items;
@@ -212,7 +218,7 @@ class SubmissionService
         $this->getTableLocator()->remove('Resources');
         $resource = (new ResourcesAddService())->add($uac, MetadataResourceDto::createFromArray([
             'folder_parent_id' => $form->folder_id,
-            'resource_type_id' => $context['resource_types'][BlocksValidator::ACCESS],
+            'resource_type_id' => $context['resource_types'][$item['block_id'] === null ? 'answers' : 'access'],
             'metadata' => $item['metadata'],
             'metadata_key_id' => $context['metadata_key']['id'],
             'metadata_key_type' => 'shared_key',

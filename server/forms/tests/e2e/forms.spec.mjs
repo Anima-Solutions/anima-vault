@@ -27,7 +27,7 @@ test("FORM-25 do formulário montado pela equipe ao item na pasta, sem resposta 
   const team = await teamPage(browser);
   await team.getByLabel("Pasta do cliente").selectOption({ label: "Cliente Um" });
   await team.getByLabel("Nome do formulário").fill("Acessos do site");
-  await team.getByRole("button", { name: "Adicionar Acesso" }).click();
+  await team.getByRole("button", { name: "Acesso" }).click();
   await team.getByLabel("Nome do acesso").fill("Hospedagem");
   await team.getByRole("button", { name: "Gerar link" }).click();
   const link = await team.getByLabel("Link para o cliente").inputValue();

@@ -70,6 +70,7 @@ abstract class FormsTestCase extends AppIntegrationTestCase
         MetadataTypesSettingsFactory::make()->v5()->persist();
         $this->metadataKey = MetadataKeyFactory::make()->withCreatorAndModifier($this->ada)->withServerPrivateKey()->persist();
         ResourceTypeFactory::make()->v5Default()->persist();
+        ResourceTypeFactory::make()->v5CustomFieldsStandalone()->persist();
     }
 
     /**
@@ -193,7 +194,7 @@ abstract class FormsTestCase extends AppIntegrationTestCase
     }
 
     /**
-     * Envio criptografado de verdade para Ada e Maki, um item por bloco Acesso informado.
+     * Envio criptografado de verdade para Ada e Maki: um item por Acesso e um com as demais respostas.
      *
      * @param array $form Retorno de publish()
      * @param array $changes Campos a trocar no corpo
@@ -206,6 +207,11 @@ abstract class FormsTestCase extends AppIntegrationTestCase
             if ($block['type'] === 'access') {
                 $items[] = $this->item($block['id'], $this->accessContent($block));
             }
+        }
+
+        $questions = array_filter($form['blocks'], fn ($block) => !in_array($block['type'], ['access', 'heading']));
+        if ($questions) {
+            $items[] = $this->item(null, $this->answersContent());
         }
 
         return $changes + [
@@ -228,6 +234,25 @@ abstract class FormsTestCase extends AppIntegrationTestCase
                 'username' => 'cliente', 'uris' => ['https://exemplo.com'],
             ],
             'secret' => ['object_type' => 'PASSBOLT_SECRET_DATA', 'password' => 'senha de ' . $block['label']],
+        ];
+    }
+
+    /**
+     * @return array{metadata: array, secret: array}
+     */
+    protected function answersContent(): array
+    {
+        $id = Text::uuid();
+
+        return [
+            'metadata' => [
+                'object_type' => 'PASSBOLT_RESOURCE_METADATA', 'name' => 'Formulário: Acessos do site - 29/12/2026',
+                'custom_fields' => [['id' => $id, 'type' => 'text', 'metadata_key' => 'Empresa']],
+            ],
+            'secret' => [
+                'object_type' => 'PASSBOLT_SECRET_DATA',
+                'custom_fields' => [['id' => $id, 'type' => 'text', 'secret_value' => 'Loja']],
+            ],
         ];
     }
 
