@@ -55,7 +55,7 @@ input:not([type="checkbox"], [type="radio"]), textarea, select {
 }
 textarea { resize: vertical; }
 
-button {
+button, .button {
   min-height: 2.75rem;
   padding: .5rem 1rem;
   border: 1px solid var(--border);
@@ -66,7 +66,7 @@ button {
   font-weight: 500;
   cursor: pointer;
 }
-button.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
+.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
@@ -96,3 +96,16 @@ h1:focus { outline: none; }
 .tools h2[draggable="true"] { cursor: grab; }
 .status { min-height: 1.5rem; margin: 0; color: var(--muted-foreground); }
 .status.error { color: var(--destructive); font-size: 1rem; }
+a { color: inherit; text-underline-offset: .2em; }
+.button { display: inline-flex; align-items: center; text-decoration: none; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+.bar h1 { margin: 0; }
+.empty { padding: 3rem 1rem; text-align: center; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .75rem; border-bottom: 1px solid var(--border); text-align: left; overflow-wrap: anywhere; }
+th { color: var(--muted-foreground); font-size: .875rem; font-weight: 500; }
+.state { white-space: nowrap; }
+.state.waiting { color: var(--warning); }
+.state.submitted { color: var(--success); }
+.state.expired, .state.revoked { color: var(--muted-foreground); }

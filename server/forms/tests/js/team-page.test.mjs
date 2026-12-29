@@ -8,7 +8,7 @@ import { teamPage } from "../../webroot/js/team-page.js";
 function server() {
   const calls = [];
   let form = null;
-  window.history.replaceState(null, "", "#");
+  window.history.replaceState(null, "", "#novo");
   const api = async (method, path, data) => {
     calls.push({ method, path, data });
     if (path === "/forms/folders.json") return [{ id: "pasta-1", path: "Cliente Um" }];
@@ -58,7 +58,7 @@ async function published() {
   button(main, "Acesso").click();
   type(labelled(main, "Nome do acesso"), "Hospedagem");
   button(main, "Gerar link").click();
-  await until(() => main.textContent.includes("Aguardando a resposta"));
+  await until(() => main.textContent.includes("Aguardando"));
   return { main, ...backend };
 }
 
@@ -171,4 +171,47 @@ test("FORM-12 Copiar link copia o endereço completo e confirma na tela", async 
   button(main, "Copiar link").click();
   await until(() => main.textContent.includes("Link copiado."));
   assert.deepEqual(copied, ["http://127.0.0.1/forms/r#t"]);
+});
+
+/** Lista com os formulários dados e duas pastas. */
+async function listPage(forms) {
+  const main = root();
+  const calls = [];
+  window.history.replaceState(null, "", "#");
+  await teamPage(main, { api: async (method, path, data) => {
+    calls.push({ method, path, data });
+    if (path === "/forms/list.json") return forms;
+    if (path === "/forms/folders.json") return [{ id: "p1", path: "Cliente Um" }, { id: "p2", path: "Clientes / Dois" }];
+    return { id: "copia", folder_id: "p2", name: "Site", blocks: [], state: "draft", link: null };
+  } });
+  return { main, calls };
+}
+
+test("FORM-35 a lista mostra nome, pasta, data e estado de cada formulário", async () => {
+  const states = { draft: "Rascunho", waiting: "Aguardando", submitted: "Respondido", expired: "Vencido", revoked: "Revogado" };
+  const { main } = await listPage(Object.keys(states).map((state, i) => ({
+    id: `f${i}`, name: `Form ${i}`, folder: "Clientes / Um", created: "2026-12-30T01:30:00+00:00", state,
+  })));
+  const rows = [...main.querySelectorAll("tbody tr")].map((row) => [...row.cells].slice(0, 4).map((cell) => cell.textContent));
+  assert.deepEqual(rows, Object.values(states).map((state, i) => [`Form ${i}`, "Clientes / Um", "29/12/2026", state]));
+  assert.equal(main.querySelector("tbody a").getAttribute("href"), "/forms#f0");
+});
+
+test("FORM-36 sem formulários, a lista mostra o estado vazio com a ação de criar", async () => {
+  const { main } = await listPage([]);
+  assert.match(main.textContent, /Nenhum formulário ainda/);
+  assert.equal(main.querySelectorAll("table").length, 0);
+  assert.equal([...main.querySelectorAll("a")].find((a) => a.textContent === "Criar formulário").getAttribute("href"), "/forms#novo");
+});
+
+test("FORM-42 Duplicar pede a pasta e abre o rascunho criado nela", async () => {
+  const { main, calls } = await listPage([
+    { id: "f1", name: "Site", folder: "Cliente Um", created: "2026-12-29T12:00:00+00:00", state: "submitted" },
+  ]);
+  button(main, "Duplicar").click();
+  type(labelled(main, "Pasta do novo rascunho"), "p2");
+  button(main, "Criar rascunho").click();
+  await until(() => window.location.hash === "#copia");
+
+  assert.deepEqual(calls.find(({ method }) => method === "POST"), { method: "POST", path: "/forms/f1/duplicate.json", data: { folder_id: "p2" } });
 });

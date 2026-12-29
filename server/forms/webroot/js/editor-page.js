@@ -20,8 +20,9 @@ export function editorPage(root, { api, folders, form }) {
     const name = el("input", { type: "text", maxLength: 100, value: form.name, oninput: () => { form.name = name.value; } });
 
     root.replaceChildren(
+      el("p", {}, el("a", { href: "/forms" }, "Todos os formulários")),
       el("h1", {}, form.id ? form.name || "Formulário sem nome" : "Novo formulário"),
-      locked ? el("p", { className: "lead" }, STATES[form.state]) : "",
+      locked ? el("p", { className: "lead" }, `Estado: ${STATES[form.state]}`) : "",
       form.link ? linkBox() : "",
       form.id ? "" : templates(),
       el("fieldset", { className: "plain", disabled: locked },
@@ -144,7 +145,7 @@ export function editorPage(root, { api, folders, form }) {
     form = id
       ? await api("PUT", `/forms/${id}.json`, { name, blocks })
       : await api("POST", "/forms.json", { folder_id, name, blocks });
-    window.history.replaceState(null, "", `#${form.id}`);
+    window.history.replaceState(null, "", `/forms#${form.id}`);
   }
 
   async function generateLink() {

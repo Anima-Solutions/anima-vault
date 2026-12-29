@@ -24,12 +24,13 @@ class FormsPlugin extends BasePlugin
 
             $routes->connect('/', $team + ['action' => 'page'])->setMethods(['GET']);
             $routes->connect('/', $team + ['action' => 'create'])->setMethods(['POST']);
+            $routes->connect('/list', $team + ['action' => 'index'])->setMethods(['GET']);
             $routes->connect('/folders', $team + ['action' => 'folders'])->setMethods(['GET']);
             foreach (['view' => 'GET', 'update' => 'PUT'] as $action => $method) {
                 $routes->connect('/{id}', $team + ['action' => $action])
                     ->setPatterns(['id' => self::UUID])->setPass(['id'])->setMethods([$method]);
             }
-            foreach (['link', 'revoke'] as $action) {
+            foreach (['link', 'revoke', 'duplicate'] as $action) {
                 $routes->connect("/{id}/$action", $team + ['action' => $action])
                     ->setPatterns(['id' => self::UUID])->setPass(['id'])->setMethods(['POST']);
             }

@@ -52,6 +52,48 @@ class FormsService
     }
 
     /**
+     * Formulários das pastas que a pessoa pode editar, do mais novo ao mais antigo.
+     *
+     * @param \App\Utility\UserAccessControl $uac Pessoa
+     * @return array
+     */
+    public function list(UserAccessControl $uac): array
+    {
+        $folders = $this->access->editableFolders($uac->getId());
+        if ($folders === []) {
+            return [];
+        }
+
+        return $this->fetchTable('Anima/Forms.Forms')->find()
+            ->where(['folder_id IN' => array_keys($folders)])
+            ->orderByDesc('created')
+            ->all()
+            ->map(fn (Form $form) => [
+                'id' => $form->id,
+                'name' => $form->name,
+                'folder' => $folders[$form->folder_id],
+                'created' => $form->created,
+                'state' => $form->state(),
+            ])
+            ->toList();
+    }
+
+    /**
+     * Cria um rascunho com o mesmo nome e os mesmos blocos. Link, prazo e envio não são copiados.
+     *
+     * @param \App\Utility\UserAccessControl $uac Pessoa
+     * @param string $id Formulário de origem
+     * @param mixed $folderId Pasta do rascunho
+     * @return \Anima\Forms\Model\Entity\Form
+     */
+    public function duplicate(UserAccessControl $uac, string $id, mixed $folderId): Form
+    {
+        $source = $this->get($uac, $id);
+
+        return $this->create($uac, ['folder_id' => $folderId, 'name' => $source->name, 'blocks' => $source->blocks]);
+    }
+
+    /**
      * @param \App\Utility\UserAccessControl $uac Pessoa
      * @param string $id Formulário
      * @return \Anima\Forms\Model\Entity\Form

@@ -15,7 +15,7 @@ test.beforeAll(async ({ playwright }) => {
 });
 
 /** Página da equipe com a sessão de Ada. */
-async function teamPage(browser, path = "/forms") {
+async function teamPage(browser, path = "/forms#novo") {
   const context = await browser.newContext({ storageState: await vault.ada.request.storageState() });
   const page = await context.newPage();
   await page.goto(path);
@@ -141,4 +141,21 @@ test("FORM-12 o link copiado abre o formulário em outro navegador", async ({ br
   await client.goto(await team.evaluate(() => navigator.clipboard.readText()));
   await expect(client.getByRole("heading", { name: "Redes da loja" })).toBeVisible();
   await expect(client.getByRole("group", { name: "Instagram" })).toBeVisible();
+});
+
+test("FORM-42 duplicar pela lista cria só um rascunho na pasta escolhida", async ({ browser }) => {
+  const origin = await vault.ada.createFolder("Cliente Origem");
+  await vault.ada.createFolder("Cliente Destino");
+  await publish(origin, [accessBlock("Hospedagem")], "Para duplicar");
+  const team = await teamPage(browser, "/forms");
+  const rows = team.getByRole("row", { name: /Para duplicar/ });
+  await rows.getByRole("button", { name: "Duplicar" }).click();
+  await team.getByLabel("Pasta do novo rascunho").selectOption({ label: "Cliente Destino" });
+  await team.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(team.getByLabel("Nome do acesso")).toHaveValue("Hospedagem");
+
+  await team.getByRole("link", { name: "Todos os formulários" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Cliente Destino" })).toContainText("Rascunho");
+  await expect(rows.filter({ hasText: "Cliente Origem" })).toContainText("Aguardando");
 });

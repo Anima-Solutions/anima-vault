@@ -26,6 +26,15 @@ class FormsController extends AppController
     /**
      * @return void
      */
+    public function index(): void
+    {
+        $this->assertJson();
+        $this->success(null, (new FormsService())->list($this->User->getAccessControl()));
+    }
+
+    /**
+     * @return void
+     */
     public function folders(): void
     {
         $this->assertJson();
@@ -84,6 +93,17 @@ class FormsController extends AppController
     {
         $this->assertJson();
         $this->respond((new FormsService())->revoke($this->User->getAccessControl(), $id));
+    }
+
+    /**
+     * @param string $id Formulário de origem
+     * @return void
+     */
+    public function duplicate(string $id): void
+    {
+        $this->assertJson();
+        $folderId = $this->request->getData('folder_id');
+        $this->respond((new FormsService())->duplicate($this->User->getAccessControl(), $id, $folderId));
     }
 
     /**

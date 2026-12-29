@@ -137,6 +137,10 @@ class FormLifecycleTest extends FormsTestCase
             $this->postJson("/forms/$id/$action.json");
             $this->assertResponseCode(403);
         }
+        $mine = $this->makeFolder('De Maki', [$this->maki]);
+        $this->postJson("/forms/$id/duplicate.json", ['folder_id' => $mine->id]);
+        $this->assertResponseCode(403);
+        $this->assertSame(1, $this->fetchTable('Anima/Forms.Forms')->find()->count());
         $this->assertSame('waiting', $this->fetchTable('Anima/Forms.Forms')->get($id)->state());
     }
 
@@ -147,7 +151,7 @@ class FormLifecycleTest extends FormsTestCase
 
         $this->get('/forms');
         $this->assertRedirectContains('/auth/login?redirect=%2Fforms');
-        foreach (['/forms/folders.json', "/forms/$id.json"] as $url) {
+        foreach (['/forms/list.json', '/forms/folders.json', "/forms/$id.json"] as $url) {
             $this->configRequest(['headers' => ['Accept' => 'application/json']]);
             $this->get($url);
             $this->assertResponseCode(401);
@@ -201,5 +205,81 @@ class FormLifecycleTest extends FormsTestCase
         }
 
         $this->publish($access(50));
+    }
+
+    #[TestDox('FORM-35 a lista traz só os formulários das pastas que a pessoa edita, com pasta, data e estado')]
+    public function testList(): void
+    {
+        $blocks = [$this->block('access', 'A')];
+        $states = [
+            'waiting' => [],
+            'expired' => ['expires' => $this->at('-1 second')],
+            'revoked' => ['revoked' => $this->at('now')],
+            'submitted' => ['submitted' => $this->at('now'), 'expires' => $this->at('-1 day')],
+            'draft' => ['token' => null, 'expires' => null],
+        ];
+        $i = 0;
+        foreach ($states as $state => $fields) {
+            $id = $this->publish($blocks, "Form $state")['id'];
+            $this->alterForm($id, $fields + ['created' => $this->at('-' . ++$i . ' hours')]);
+        }
+        $this->logInAs($this->ada);
+
+        $this->getJson('/forms/list.json');
+
+        $this->assertSuccess();
+        $forms = array_map(fn ($form) => (array)$form, $this->_responseJsonBody);
+        $this->assertSame(array_keys($states), array_column($forms, 'state'));
+        $this->assertSame(array_map(fn ($state) => "Form $state", array_keys($states)), array_column($forms, 'name'));
+        $this->assertSame(['Cliente Um'], array_values(array_unique(array_column($forms, 'folder'))));
+        $this->assertStringStartsWith($this->at('-1 hours')->format('Y-m-d\TH'), $forms[0]['created']);
+        $this->assertArrayNotHasKey('token', $forms[0]);
+
+        $this->logInAs($this->maki); // só leitura na pasta
+        $this->getJson('/forms/list.json');
+        $this->assertSame([], $this->_responseJsonBody);
+    }
+
+    #[TestDox('FORM-35 pastas dentro de outras aparecem com o caminho completo')]
+    public function testFolderPath(): void
+    {
+        $child = $this->makeFolder('Site', [$this->ada]);
+        $this->fetchTable('Passbolt/Folders.FoldersRelations')
+            ->updateAll(['folder_parent_id' => $this->folder->id], ['foreign_id' => $child->id]);
+        $this->logInAs($this->ada);
+
+        $this->getJson('/forms/folders.json');
+
+        $this->assertSame(['Cliente Um', 'Cliente Um / Site'], array_column($this->_responseJsonBody, 'path'));
+    }
+
+    #[TestDox('FORM-42 duplicar cria somente um rascunho na pasta escolhida, com o mesmo nome e blocos e sem link')]
+    public function testDuplicate(): void
+    {
+        $form = $this->publish([$this->block('access', 'A'), $this->block('url', 'B')], 'Site');
+        $this->postJson('/forms/public/submit.json', $this->submission($form));
+        $this->assertSuccess();
+        $forms = $this->fetchTable('Anima/Forms.Forms');
+        $before = $forms->get($form['id'])->toArray();
+        $target = $this->makeFolder('Cliente Dois', [$this->ada]);
+        $this->logInAs($this->ada);
+
+        $this->postJson("/forms/{$form['id']}/duplicate.json", ['folder_id' => $target->id]);
+
+        $this->assertSuccess();
+        $copy = $forms->get($this->_responseJsonBody->id);
+        $this->assertSame(2, $forms->find()->count());
+        $this->assertSame([$target->id, 'Site', 'draft'], [$copy->folder_id, $copy->name, $copy->state()]);
+        $this->assertEquals($before['blocks'], $copy->blocks);
+        foreach (['token', 'expires', 'submitted', 'submission_id', 'revoked'] as $field) {
+            $this->assertNull($copy->get($field), $field);
+        }
+        $this->assertEquals($before, $forms->get($form['id'])->toArray());
+
+        $this->postJson("/forms/{$form['id']}/duplicate.json", [
+            'folder_id' => $this->makeFolder('De outra pessoa', [$this->maki])->id,
+        ]);
+        $this->assertResponseCode(403);
+        $this->assertSame(2, $forms->find()->count());
     }
 }
