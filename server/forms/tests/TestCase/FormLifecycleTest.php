@@ -104,4 +104,102 @@ class FormLifecycleTest extends FormsTestCase
         $this->assertResponseCode(409);
         $this->assertSame('submitted', $this->fetchTable('Anima/Forms.Forms')->get($form['id'])->state());
     }
+
+    #[TestDox('FORM-02 sem edição na pasta, criar um formulário recebe 403')]
+    public function testCreateForbidden(): void
+    {
+        $body = fn (string $folderId) => ['folder_id' => $folderId, 'name' => 'Site', 'blocks' => []];
+        $this->logInAs($this->maki); // só leitura
+        $this->postJson('/forms.json', $body($this->folder->id));
+        $this->assertResponseCode(403);
+
+        $this->logInAs($this->ada);
+        $this->postJson('/forms.json', $body($this->makeFolder('De outra pessoa', [$this->maki])->id));
+        $this->assertResponseCode(403);
+        $this->postJson('/forms.json', $body('6f1d3b1c-9a55-4f0c-8f0e-2f5f5b1f0c11'));
+        $this->assertResponseCode(403);
+
+        $this->assertSame(0, $this->fetchTable('Anima/Forms.Forms')->find()->count());
+    }
+
+    #[TestDox('FORM-02 sem edição na pasta, ver, mudar, gerar link e revogar recebem 403')]
+    public function testOtherActionsForbidden(): void
+    {
+        $id = $this->publish([$this->block('access', 'A')])['id'];
+        $this->logInAs($this->maki);
+
+        $this->configRequest(['headers' => ['Accept' => 'application/json']]);
+        $this->get("/forms/$id.json");
+        $this->assertResponseCode(403);
+        $this->putJson("/forms/$id.json", ['name' => 'Outro', 'blocks' => []]);
+        $this->assertResponseCode(403);
+        foreach (['link', 'revoke'] as $action) {
+            $this->postJson("/forms/$id/$action.json");
+            $this->assertResponseCode(403);
+        }
+        $this->assertSame('waiting', $this->fetchTable('Anima/Forms.Forms')->get($id)->state());
+    }
+
+    #[TestDox('FORM-03 sem sessão, a área de Forms leva ao login e as rotas da equipe não respondem dados')]
+    public function testNoSession(): void
+    {
+        $id = $this->publish([$this->block('access', 'Segredo do cliente')], 'Nome reservado')['id'];
+
+        $this->get('/forms');
+        $this->assertRedirectContains('/auth/login?redirect=%2Fforms');
+        foreach (['/forms/folders.json', "/forms/$id.json"] as $url) {
+            $this->configRequest(['headers' => ['Accept' => 'application/json']]);
+            $this->get($url);
+            $this->assertResponseCode(401);
+            $this->assertResponseNotContains('Nome reservado');
+            $this->assertResponseNotContains('Cliente Um');
+        }
+    }
+
+    #[TestDox('FORM-06 mudar, reordenar e remover blocos fica salvo ao reabrir')]
+    public function testUpdateDraft(): void
+    {
+        $this->logInAs($this->ada);
+        [$a, $b, $c] = [$this->block('access', 'A'), $this->block('url', 'B'), $this->block('choice', 'C', ['options' => ['1', '2']])];
+        $this->postJson('/forms.json', ['folder_id' => $this->folder->id, 'name' => 'Site', 'blocks' => [$a, $b, $c]]);
+        $id = $this->_responseJsonBody->id;
+        $changed = [['label' => 'C mudado', 'options' => ['3', '4']] + $c, ['required' => true] + $a];
+
+        $this->putJson("/forms/$id.json", ['name' => 'Site novo', 'blocks' => $changed]);
+        $this->assertSuccess();
+        $this->getJson("/forms/$id.json");
+
+        $this->assertSuccess();
+        $this->assertSame('Site novo', $this->_responseJsonBody->name);
+        $this->assertEquals($changed, json_decode(json_encode($this->_responseJsonBody->blocks), true));
+        $this->assertSame($this->folder->id, $this->_responseJsonBody->folder_id);
+    }
+
+    #[TestDox('FORM-08 gerar o link de um formulário incompleto é recusado com o motivo')]
+    public function testIncompleteForm(): void
+    {
+        $access = fn (int $n) => array_map(fn ($i) => $this->block('access', "Acesso $i"), range(1, $n));
+        $cases = [
+            ['', $access(1), 'Dê um nome'],
+            ['   ', $access(1), 'Dê um nome'],
+            ['Site', [], 'ao menos um bloco de resposta'],
+            ['Site', [$this->block('heading', 'Só um título')], 'ao menos um bloco de resposta'],
+            ['Site', $access(51), 'no máximo 50 blocos'],
+            ['Site', [$this->block('access', ' ')], 'texto de todos os blocos'],
+            ['Site', [$this->block('choice', 'Plano', ['options' => ['A']])], 'duas ou mais opções'],
+            ['Site', [$this->block('choice', 'Plano', ['options' => ['A', 'A']])], 'duas ou mais opções'],
+        ];
+        $this->logInAs($this->ada);
+        foreach ($cases as [$name, $blocks, $reason]) {
+            $this->postJson('/forms.json', ['folder_id' => $this->folder->id] + compact('name', 'blocks'));
+            $this->assertSuccess();
+            $id = $this->_responseJsonBody->id;
+            $this->postJson("/forms/$id/link.json");
+            $this->assertResponseCode(400);
+            $this->assertStringContainsString($reason, $this->_responseJsonHeader->message);
+            $this->assertSame('draft', $this->fetchTable('Anima/Forms.Forms')->get($id)->state());
+        }
+
+        $this->publish($access(50));
+    }
 }

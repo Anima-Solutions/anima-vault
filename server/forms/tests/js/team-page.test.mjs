@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { button, labelled, root, type, until } from "./dom.mjs";
+import { ApiError } from "../../webroot/js/api.js";
 import { teamPage } from "../../webroot/js/team-page.js";
 
 /** Servidor simulado: guarda o formulário e devolve o que recebeu, como a API faz. */
 function server() {
   const calls = [];
   let form = null;
+  window.history.replaceState(null, "", "#");
   const api = async (method, path, data) => {
     calls.push({ method, path, data });
     if (path === "/forms/folders.json") return [{ id: "pasta-1", path: "Cliente Um" }];
+    if (method === "GET") return structuredClone(form);
     if (path.endsWith("/link.json")) return (form = { ...form, state: "waiting", link: "http://127.0.0.1/forms/r#t" });
     if (path.endsWith("/revoke.json")) return (form = { ...form, state: "revoked", link: null });
     return (form = { id: "form-1", state: "draft", link: null, ...form, ...data });
@@ -76,4 +79,96 @@ test("FORM-37 revogar pede confirmação e mostra o estado revogado", async () =
   button(main, "Revogar link").click();
   await until(() => main.textContent.includes("Revogado"));
   assert.throws(() => labelled(main, "Link para o cliente"));
+});
+
+const names = (main) => [...main.querySelectorAll(".blocks section")].map((card) => labelled(card, "Nome do acesso").value);
+const tool = (main, index, label) => {
+  const card = main.querySelectorAll(".blocks section")[index];
+  return card.querySelector(`button[aria-label="${label}"]`) ?? button(card, label);
+};
+
+/** Editor com três Acessos: A, B e C. */
+async function threeBlocks() {
+  const main = root();
+  const backend = server();
+  await teamPage(main, backend);
+  for (const [i, label] of ["A", "B", "C"].entries()) {
+    button(main, "Acesso").click();
+    type(labelled(main.querySelectorAll(".blocks section")[i], "Nome do acesso"), label);
+  }
+  return { main, ...backend };
+}
+
+test("FORM-04 cada modelo pronto preenche o editor com blocos editáveis", async () => {
+  const main = root();
+  const { api, saved } = server();
+  await teamPage(main, { api });
+  window.confirm = () => true;
+  const count = () => main.querySelectorAll(".blocks section").length;
+  for (const [name, blocks] of [["Site e hospedagem", 5], ["Redes sociais", 6], ["Anúncios e métricas", 5], ["Em branco", 0]]) {
+    button(main, name).click();
+    assert.equal(count(), blocks, name);
+  }
+  button(main, "Site e hospedagem").click();
+  const label = labelled(main, "Nome do acesso");
+  assert.equal(label.value, "Painel do site");
+  assert.ok([...main.querySelectorAll(".blocks input, .blocks textarea")].every((input) => !input.matches(":disabled")));
+  type(label, "WordPress");
+  button(main, "Salvar rascunho").click();
+  await until(saved);
+  assert.equal(saved().blocks[0].label, "WordPress");
+  assert.equal(new Set(saved().blocks.map(({ id }) => id)).size, 5);
+});
+
+test("FORM-06 mover, remover e salvar mostra a nova ordem ao reabrir", async () => {
+  const { main, api, saved } = await threeBlocks();
+  tool(main, 0, "Mover para baixo").click();
+  assert.deepEqual(names(main), ["B", "A", "C"]);
+  assert.equal(document.activeElement.getAttribute("aria-label"), "Mover para baixo");
+  tool(main, 2, "Mover para cima").click();
+  assert.deepEqual(names(main), ["B", "C", "A"]);
+  tool(main, 0, "Remover").click();
+  assert.deepEqual(names(main), ["C", "A"]);
+  assert.ok(tool(main, 0, "Mover para cima").disabled);
+  assert.ok(tool(main, 1, "Mover para baixo").disabled);
+  button(main, "Salvar rascunho").click();
+  await until(() => main.textContent.includes("Rascunho salvo."));
+
+  assert.equal(window.location.hash, `#${saved().id}`);
+  const reopened = root();
+  await teamPage(reopened, { api });
+  assert.deepEqual(names(reopened), ["C", "A"]);
+});
+
+test("FORM-06 arrastar um bloco sobre outro o leva para aquela posição", async () => {
+  const { main } = await threeBlocks();
+  const cards = main.querySelectorAll(".blocks section");
+  cards[2].querySelector("h2").dispatchEvent(new window.Event("dragstart", { bubbles: true }));
+  cards[0].dispatchEvent(new window.Event("drop", { bubbles: true, cancelable: true }));
+  assert.deepEqual(names(main), ["C", "A", "B"]);
+});
+
+test("FORM-08 a recusa ao gerar o link aparece na tela e mantém o que foi digitado", async () => {
+  const main = root();
+  const { api } = server();
+  await teamPage(main, { api: async (method, path, data) => {
+    if (path.endsWith("/link.json")) throw new ApiError(400, null, "Dê um nome ao formulário.");
+    return api(method, path, data);
+  } });
+  button(main, "Acesso").click();
+  type(labelled(main, "Nome do acesso"), "Hospedagem");
+  button(main, "Gerar link").click();
+  await until(() => main.textContent.includes("Dê um nome ao formulário."));
+  assert.equal(labelled(main, "Nome do acesso").value, "Hospedagem");
+});
+
+test("FORM-12 Copiar link copia o endereço completo e confirma na tela", async () => {
+  const { main } = await published();
+  const copied = [];
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true, value: { clipboard: { writeText: async (text) => { copied.push(text); } } },
+  });
+  button(main, "Copiar link").click();
+  await until(() => main.textContent.includes("Link copiado."));
+  assert.deepEqual(copied, ["http://127.0.0.1/forms/r#t"]);
 });

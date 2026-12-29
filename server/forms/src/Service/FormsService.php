@@ -80,9 +80,7 @@ class FormsService
     public function generateLink(UserAccessControl $uac, string $id): Form
     {
         return $this->transition($uac, $id, Form::DRAFT, function (Form $form): array {
-            if ($form->name === '' || $form->blocks === []) {
-                throw new BadRequestException('O formulário precisa de nome e de ao menos um bloco de resposta.');
-            }
+            (new BlocksValidator())->assertPublishable($form->name, $form->blocks);
             (new EncryptionContext())->assertReady($form->blocks);
 
             return [

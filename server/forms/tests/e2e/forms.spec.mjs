@@ -119,3 +119,26 @@ test("FORM-40 se a resposta do servidor se perde, tentar de novo confirma sem re
   await client.goto(link);
   await expect(client.getByRole("main")).toHaveText("Este formulário já foi respondido");
 });
+
+test("FORM-03 sem sessão, /forms leva ao login do Vault", async ({ page }) => {
+  await page.goto("/forms");
+  await expect(page).toHaveURL(/\/auth\/login\?redirect=%2Fforms$/);
+  await expect(page.locator("#team")).toHaveCount(0);
+});
+
+test("FORM-12 o link copiado abre o formulário em outro navegador", async ({ browser }) => {
+  await vault.ada.createFolder("Cliente Copiar");
+  const team = await teamPage(browser);
+  await team.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await team.getByLabel("Pasta do cliente").selectOption({ label: "Cliente Copiar" });
+  await team.getByRole("button", { name: "Redes sociais" }).click();
+  await team.getByLabel("Nome do formulário").fill("Redes da loja");
+  await team.getByRole("button", { name: "Gerar link" }).click();
+  await team.getByRole("button", { name: "Copiar link" }).click();
+  await expect(team.getByText("Link copiado.")).toBeVisible();
+
+  const client = await (await browser.newContext()).newPage();
+  await client.goto(await team.evaluate(() => navigator.clipboard.readText()));
+  await expect(client.getByRole("heading", { name: "Redes da loja" })).toBeVisible();
+  await expect(client.getByRole("group", { name: "Instagram" })).toBeVisible();
+});
