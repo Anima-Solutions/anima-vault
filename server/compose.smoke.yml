@@ -21,6 +21,7 @@ services:
     environment:
       APP_FULL_BASE_URL: http://127.0.0.1:18080
       PASSBOLT_SSL_FORCE: "false"
+      PASSBOLT_SECURITY_PROXIES_ACTIVE: "true" # como em produção, atrás do Nginx Proxy Manager
       DATASOURCES_DEFAULT_HOST: db
       DATASOURCES_DEFAULT_USERNAME: passbolt
       DATASOURCES_DEFAULT_PASSWORD: smoke-only

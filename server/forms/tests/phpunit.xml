@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="/app/vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="bootstrap.php" colors="false" cacheDirectory="/tmp/phpunit"
+         failOnRisky="true" failOnEmptyTestSuite="true">
+    <php>
+        <ini name="memory_limit" value="-1"/>
+    </php>
+    <extensions>
+        <bootstrap class="Cake\TestSuite\Fixture\Extension\PHPUnitExtension"/>
+    </extensions>
+    <testsuites>
+        <testsuite name="forms"><directory>TestCase</directory></testsuite>
+    </testsuites>
+</phpunit>
